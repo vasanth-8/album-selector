@@ -167,6 +167,22 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         });
     }
 
+    public async Task OpenDriveLinkAsync(string link)
+    {
+        await EnsureProjectAsync();
+        await RunAsync("Opening Drive link", async ct =>
+        {
+            var imported = await Drive.ImportLinkAsync(link, async token =>
+            {
+                Status = "Google sign-in is needed. Complete sign-in in your browser, then return here.";
+                await Drive.ConnectAsync(GoogleDriveService.OAuthConfigurationFile, token);
+            }, ct);
+            await store!.AddSourceAsync(imported.Source, ct); await store.UpsertPhotosAsync(imported.Photos, ct);
+            Sources.Add(imported.Source); foreach (var photo in imported.Photos) { all.Add(photo); Attach(photo); }
+            BuildFolders(); RefreshView(); Status = $"Added {imported.Photos.Count:N0} Drive photographs. Originals have not been downloaded.";
+        });
+    }
+
     private void Attach(Photo photo) { photo.PropertyChanged += PhotoChanged; last[photo.Id] = ReviewSnapshot.Capture(photo); }
     private void PhotoChanged(object? sender, PropertyChangedEventArgs e)
     {

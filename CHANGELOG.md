@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.6 — Drive link sign-in fallback
+
+- Rename the entry to Open Drive link and accept public or private photograph/folder URLs through one paste dialog.
+- Try public access when configured; fall back to OAuth for authentication-related errors and retry the exact link. Without a public API key, use OAuth directly. Keep optional API settings collapsed.
+- Accept Google's downloaded Desktop OAuth JSON and prefer per-user app-data configuration over executable-folder configuration. Preserve resource keys for authenticated file/folder imports.
+- Test access fallback, cancellation, configuration/quota errors, downloaded OAuth formats and both image/folder links. No credentials are bundled in release artifacts.
+
 ## 0.4.5 — public Drive links
 
 - Add Open public Drive link in the desktop sidebar, with a paste field for public image and folder links, independent of OAuth sign-in.

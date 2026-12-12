@@ -1,9 +1,11 @@
-# Album Selector 0.4.5 — public Drive links
+# Album Selector 0.4.6 — Drive links with automatic sign-in
 
-The desktop sidebar now includes **Open public Drive link**. Paste a photograph or folder shared with Anyone with the link. This flow runs independently of Google sign-in and supports recursive folder import, previews, Keep selections, saved projects and original-byte copy export with the existing batch conflict planner.
+Choose **Open Drive link**, paste a photograph or folder sharing link, and continue. Album Selector first tries public access when an app API key is configured. Authentication-related access errors switch to Google OAuth, then retry the same link. Without a public API key, the flow uses OAuth directly. Optional API-key controls are collapsed under Connection settings.
 
-Public browsing still requires an app API key with Google Drive API access. A configured build shows the link field immediately. This development build contains no real key; the dialog explains the requirement, accepts a key and offers optional local persistence and replacement. API keys are excluded from projects, manifests, Git and source archives. Public requests never access the OAuth credential store.
+Google's original downloaded Desktop OAuth JSON is supported. The app prefers oauth.json in its per-user app-data folder, then checks the executable folder. Credentials are kept outside projects, manifests and release packages. Public and authenticated image/folder imports preserve resource keys. Permission, API configuration, quota and cancellation cases are covered by automated tests; API-key configuration/quota failures do not cause pointless sign-in attempts.
 
-Pagination and folder/file resource keys are preserved. Expired public thumbnail URLs are refreshed. Private or revoked links report access errors without falling back to OAuth. Automated service and actual Avalonia dialog tests cover these behaviours; live Google validation awaits a real API key and public test link.
+This builds on the public import implementation: paginated recursive traversal, expired-thumbnail refresh, saved-project review and original-byte exports through the batch conflict planner. Linked-item metadata is checked before listing so an inaccessible folder is not silently mistaken for an empty album.
 
-Windows x64 and ARM64 packages are unsigned development builds. ARM64 packages are cross-built, with native validation pending. Existing installed projects are left untouched during packaging. Android artifacts remain at the previous mobile milestone, 0.4.0; no updated Android/iOS/macOS/Linux package or public release is claimed here. See PLATFORM_COMPATIBILITY.md and KNOWN_LIMITATIONS.md for the wider application status.
+Windows x64 and ARM64 packages are unsigned development builds. ARM64 packages are cross-built, with native validation pending. Existing installed projects are left untouched during packaging. Android artifacts remain at mobile milestone 0.4.0. No new mobile/macOS/Linux package or public release is claimed. See PLATFORM_COMPATIBILITY.md and KNOWN_LIMITATIONS.md.
+
+Live sign-in still requires user completion in Google and appropriate API/consent-screen configuration. Automated HTTP-handler tests do not establish Google approval or successful live authentication.

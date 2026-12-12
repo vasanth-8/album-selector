@@ -12,6 +12,7 @@ namespace AlbumSelector.Services;
 public sealed record DriveLink(string Id, bool IsFolder, string? ResourceKey);
 public sealed record OAuthConfig(string ClientId, string? ClientSecret = null);
 public sealed record OAuthTokens(string AccessToken, string? RefreshToken, DateTime ExpiresUtc);
+public sealed record DriveImport(PhotoSource Source, IReadOnlyList<Photo> Photos);
 
 public interface ICredentialStore
 {
@@ -76,6 +77,36 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         }
     }
     public bool HasPublicApiKey => !string.IsNullOrWhiteSpace(PublicApiKey);
+    public static string OAuthConfigurationFile => File.Exists(Path.Combine(AppPaths.Data, "oauth.json"))
+        ? Path.Combine(AppPaths.Data, "oauth.json") : Path.Combine(AppContext.BaseDirectory, "oauth.json");
+
+    public async Task<DriveImport> ImportLinkAsync(string input, Func<CancellationToken, Task> authenticate, CancellationToken ct = default)
+    {
+        var link = ParseLink(input);
+        async Task<DriveImport> ReadAsync(bool publicAccess)
+        {
+            // Listing an inaccessible parent can return an empty list. Check the linked item first.
+            using var response = await GetAsync("https://www.googleapis.com/drive/v3/files/" + link.Id + "?supportsAllDrives=true&fields=name,mimeType", ct,
+                link.ResourceKey is null ? null : link.Id + "/" + link.ResourceKey, publicAccess);
+            using var metadata = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+            string mime = metadata.RootElement.GetProperty("mimeType").GetString()!;
+            if (link.IsFolder != (mime == "application/vnd.google-apps.folder")) throw new InvalidOperationException("The Drive link does not match the linked item type. Copy its sharing link again.");
+            var source = new PhotoSource((publicAccess ? PublicSourcePrefix : "") + Guid.NewGuid().ToString("N"),
+                metadata.RootElement.GetProperty("name").GetString() ?? "Google Drive", input, publicAccess ? "drive-public" : "drive");
+            var photos = new List<Photo>(); await foreach (var photo in ScanAsync(source, ct)) photos.Add(photo);
+            return new(source, photos);
+        }
+        await LoadPublicConfigurationAsync(ct);
+        if (HasPublicApiKey)
+        {
+            try { return await ReadAsync(true); }
+            catch (HttpRequestException e) when (e.Data["DriveAuthenticationRequired"] is true) { }
+        }
+        ct.ThrowIfCancellationRequested();
+        if (!IsConnected) await authenticate(ct);
+        ct.ThrowIfCancellationRequested();
+        return await ReadAsync(false);
+    }
 
     public static DriveLink ParseLink(string input)
     {
@@ -105,11 +136,23 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         if (!File.Exists(configurationFile)) throw new InvalidOperationException(message);
         try
         {
-            var settings = JsonSerializer.Deserialize<OAuthConfig>(await File.ReadAllTextAsync(configurationFile, ct), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            string json = await File.ReadAllTextAsync(configurationFile, ct);
+            using var document = JsonDocument.Parse(json);
+            if (document.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidOperationException(message);
+            OAuthConfig? settings;
+            if (document.RootElement.TryGetProperty("installed", out var installed))
+            {
+                if (installed.ValueKind != JsonValueKind.Object || !installed.TryGetProperty("client_id", out var id) || id.ValueKind != JsonValueKind.String)
+                    throw new InvalidOperationException(message);
+                settings = new(id.GetString()!, installed.TryGetProperty("client_secret", out var secret) && secret.ValueKind == JsonValueKind.String ? secret.GetString() : null);
+            }
+            else if (document.RootElement.TryGetProperty("web", out _))
+                throw new InvalidOperationException("This is a Web OAuth client. Album Selector requires a Desktop app OAuth client downloaded from Google Cloud.");
+            else settings = JsonSerializer.Deserialize<OAuthConfig>(json, new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
             if (string.IsNullOrWhiteSpace(settings?.ClientId)) throw new InvalidOperationException(message);
             return settings;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException)
         { throw new InvalidOperationException(message, e); }
     }
 
@@ -185,7 +228,7 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         if (publicAccess)
         {
             await LoadPublicConfigurationAsync(ct);
-            if (!HasPublicApiKey) throw new InvalidOperationException("Public Drive browsing needs an app API key. Enter a Google Drive API key in Open public Drive link, or ask your app provider to configure one. Google sign-in is not required.");
+            if (!HasPublicApiKey) throw new InvalidOperationException("Public Drive browsing needs an app API key. Enter a Google Drive API key in Open Drive link, or ask your app provider to configure one. Google sign-in is not required.");
         }
         else await EnsureTokenAsync(ct);
         for (int attempt = 0; ; attempt++)
@@ -203,9 +246,28 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
             { response.Dispose(); await Task.Delay(TimeSpan.FromMilliseconds(Math.Pow(2, attempt) * 500 + Random.Shared.Next(250)), ct); continue; }
             if (!response.IsSuccessStatusCode)
             {
-                var status = response.StatusCode; response.Dispose(); throw new HttpRequestException(publicAccess
+                var status = response.StatusCode;
+                bool authenticationRequired = publicAccess && status is HttpStatusCode.Forbidden or HttpStatusCode.NotFound or HttpStatusCode.Unauthorized;
+                if (authenticationRequired && status != HttpStatusCode.NotFound)
+                {
+                    try
+                    {
+                        using var error = JsonDocument.Parse(await response.Content.ReadAsStringAsync(ct));
+                        var reasons = new List<string>();
+                        if (error.RootElement.TryGetProperty("error", out var detail))
+                            foreach (string collection in new[] { "errors", "details" })
+                                if (detail.TryGetProperty(collection, out var entries) && entries.ValueKind == JsonValueKind.Array)
+                                    foreach (var entry in entries.EnumerateArray())
+                                        if (entry.TryGetProperty("reason", out var reason)) reasons.Add(reason.GetString() ?? "");
+                        authenticationRequired = reasons.All(reason => reason is "forbidden" or "insufficientFilePermissions" or "authError" or "required");
+                    }
+                    catch (JsonException) { }
+                }
+                response.Dispose(); var failure = new HttpRequestException(publicAccess
                 ? $"Public Google Drive returned {(int)status}. Check that the link allows Anyone with the link, downloads are permitted, and the app API key has Drive API access and quota."
                 : $"Google Drive returned {(int)status}. Check account permissions, download restrictions, and network connectivity.", null, status);
+                failure.Data["DriveAuthenticationRequired"] = authenticationRequired;
+                throw failure;
             }
             return response;
         }
@@ -214,15 +276,15 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
     public async IAsyncEnumerable<Photo> ScanAsync(PhotoSource source, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
         bool publicAccess = source.Kind == "drive-public";
-        DriveLink? link = publicAccess ? ParseLink(source.Location) : null;
+        DriveLink? link = publicAccess || Uri.IsWellFormedUriString(source.Location, UriKind.Absolute) ? ParseLink(source.Location) : null;
         if (publicAccess && !source.Id.StartsWith(PublicSourcePrefix, StringComparison.Ordinal)) throw new ArgumentException("Public Drive sources must retain their public access identifier.");
         if (link is { IsFolder: false })
         {
             using var single = await GetAsync("https://www.googleapis.com/drive/v3/files/" + link.Id + "?supportsAllDrives=true&fields=id,name,mimeType,size,modifiedTime,resourceKey,thumbnailLink", cancellationToken,
-                link.ResourceKey is null ? null : link.Id + "/" + link.ResourceKey, true);
+                link.ResourceKey is null ? null : link.Id + "/" + link.ResourceKey, publicAccess);
             using var document = JsonDocument.Parse(await single.Content.ReadAsStringAsync(cancellationToken));
             var file = document.RootElement;
-            if (!file.GetProperty("mimeType").GetString()!.StartsWith("image/", StringComparison.Ordinal)) throw new InvalidOperationException("This public link is not a photograph. Paste an image or folder link.");
+            if (!file.GetProperty("mimeType").GetString()!.StartsWith("image/", StringComparison.Ordinal)) throw new InvalidOperationException("This link is not a photograph. Paste an image or folder link.");
             yield return ReadPhoto(file, source, file.GetProperty("name").GetString()!, link.ResourceKey);
             yield break;
         }

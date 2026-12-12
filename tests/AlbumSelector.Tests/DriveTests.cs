@@ -9,6 +9,89 @@ namespace AlbumSelector.Tests;
 
 public class DriveTests
 {
+    [Fact]
+    public async Task DownloadedDesktopOAuthJsonIsAcceptedAndWebClientsAreExplained()
+    {
+        using var folder = new TestFolder(); var path = folder.File("desktop.json");
+        await File.WriteAllTextAsync(path, """{"installed":{"client_id":"test-client","client_secret":"test-secret","redirect_uris":["http://localhost"]}}""");
+        Assert.Equal(new OAuthConfig("test-client", "test-secret"), await GoogleDriveService.ReadConfigurationAsync(path));
+        await File.WriteAllTextAsync(path, """{"web":{"client_id":"web-client","client_secret":"private-secret"}}""");
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => GoogleDriveService.ReadConfigurationAsync(path));
+        Assert.Contains("Desktop app", failure.Message); Assert.DoesNotContain("private-secret", failure.Message);
+    }
+
+    [Fact]
+    public async Task OpenPublicDriveLinkDoesNotInvokeLogin()
+    {
+        int calls = 0;
+        using var client = new HttpClient(new MockHandler(request =>
+        {
+            calls++; Assert.Null(request.Headers.Authorization);
+            return request.RequestUri!.AbsolutePath.EndsWith("/parent")
+                ? Json("""{"name":"Public album","mimeType":"application/vnd.google-apps.folder"}""") : Json("""{"files":[]}""");
+        }));
+        var service = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" };
+        var imported = await service.ImportLinkAsync("https://drive.google.com/drive/folders/parent", _ => throw new Exception("No login expected"));
+        Assert.Equal("drive-public", imported.Source.Kind); Assert.Equal("Public album", imported.Source.Name); Assert.Empty(imported.Photos); Assert.Equal(2, calls);
+    }
+
+    [Theory]
+    [InlineData(true)]
+    [InlineData(false)]
+    public async Task RestrictedLinkAuthenticatesOnceThenRetriesTheExactLink(bool isFolder)
+    {
+        using var folder = new TestFolder(); var config = folder.File("oauth.json"); await File.WriteAllTextAsync(config, """{"installed":{"client_id":"test-client"}}""");
+        int logins = 0, publicRequests = 0, authenticatedRequests = 0;
+        using var client = new HttpClient(new MockHandler(request =>
+        {
+            Assert.Equal("parent/key", request.Headers.GetValues("X-Goog-Drive-Resource-Keys").Single());
+            if (request.Headers.Authorization is null) { publicRequests++; return new(HttpStatusCode.NotFound); }
+            authenticatedRequests++; Assert.False(request.Headers.Contains("X-Goog-Api-Key"));
+            return request.RequestUri!.AbsolutePath.EndsWith("/parent")
+                ? isFolder ? Json("""{"id":"parent","name":"Private album","mimeType":"application/vnd.google-apps.folder"}""")
+                    : Json("""{"id":"parent","name":"one.jpg","mimeType":"image/jpeg"}""")
+                : Json("""{"files":[{"id":"photo","name":"one.jpg","mimeType":"image/jpeg"}]}""");
+        }));
+        var service = new GoogleDriveService(client, new MemoryCredentials()) { PublicApiKey = "test-key" };
+        string link = isFolder ? "https://drive.google.com/drive/folders/parent?resourcekey=key" : "https://drive.google.com/file/d/parent/view?resourcekey=key";
+        var imported = await service.ImportLinkAsync(link, async ct => { logins++; await service.ConnectAsync(config, ct); });
+        Assert.Equal(1, logins); Assert.Equal(1, publicRequests); Assert.Equal(2, authenticatedRequests); Assert.Equal("drive", imported.Source.Kind);
+        Assert.Equal(link, imported.Source.Location); Assert.False(GoogleDriveService.IsPublic(Assert.Single(imported.Photos)));
+    }
+
+    [Theory]
+    [InlineData("accessNotConfigured")]
+    [InlineData("dailyLimitExceeded")]
+    [InlineData("API_KEY_SERVICE_BLOCKED")]
+    public async Task ApiConfigurationOrQuotaErrorsDoNotTriggerPointlessSignIn(string reason)
+    {
+        using var client = new HttpClient(new MockHandler(_ => new(HttpStatusCode.Forbidden)
+        { Content = new StringContent(JsonSerializer.Serialize(new { error = new { errors = new[] { new { reason } } } })) }));
+        var service = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" };
+        await Assert.ThrowsAsync<HttpRequestException>(() => service.ImportLinkAsync("https://drive.google.com/drive/folders/parent", _ => throw new Exception("No login expected")));
+    }
+
+    [Fact]
+    public async Task MissingPublicKeyUsesConfiguredOAuthWithoutAskingForAnApiKey()
+    {
+        using var folder = new TestFolder(); var config = folder.File("oauth.json"); await File.WriteAllTextAsync(config, """{"ClientId":"test-client"}"""); int logins = 0;
+        using var client = new HttpClient(new MockHandler(request =>
+        {
+            Assert.NotNull(request.Headers.Authorization);
+            return request.RequestUri!.AbsolutePath.EndsWith("/parent") ? Json("""{"name":"Album","mimeType":"application/vnd.google-apps.folder"}""") : Json("""{"files":[]}""");
+        }));
+        var service = new GoogleDriveService(client, new MemoryCredentials());
+        var imported = await service.ImportLinkAsync("https://drive.google.com/drive/folders/parent", async ct => { logins++; await service.ConnectAsync(config, ct); });
+        Assert.Equal(1, logins); Assert.Equal("drive", imported.Source.Kind);
+    }
+
+    [Fact]
+    public async Task CancellingLoginDoesNotRetryTheLinkOrReturnAPartialImport()
+    {
+        using var client = new HttpClient(new MockHandler(_ => new(HttpStatusCode.NotFound)));
+        var service = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" };
+        await Assert.ThrowsAsync<OperationCanceledException>(() => service.ImportLinkAsync("https://drive.google.com/drive/folders/parent", _ => throw new OperationCanceledException()));
+    }
     private sealed class NoCredentials : ICredentialStore
     {
         public Task SaveAsync(string value) => throw new Exception("Public access must not save OAuth tokens.");

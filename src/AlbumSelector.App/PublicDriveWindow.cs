@@ -12,13 +12,24 @@ public sealed class PublicDriveWindow : Window
 {
     public PublicDriveWindow(bool hasApiKey)
     {
-        Title = "Open public Drive link"; Width = 670; Height = hasApiKey ? 390 : 590;
+        Title = "Open Drive link"; Width = 670; Height = 450;
         MinWidth = 420; MinHeight = 320; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var link = new TextBox { Name = "PublicDriveLink", PlaceholderText = "https://drive.google.com/drive/folders/…" };
-        var key = new TextBox { Name = "PublicDriveApiKey", PasswordChar = '●', PlaceholderText = "Google Drive API key", IsVisible = !hasApiKey };
-        var remember = new CheckBox { Name = "RememberPublicDriveKey", Content = "Remember API key on this computer", IsVisible = !hasApiKey };
-        var changeKey = new Button { Content = "Change API key", IsVisible = hasApiKey };
-        changeKey.Click += (_, _) => { key.IsVisible = remember.IsVisible = true; changeKey.IsVisible = false; Height = 590; key.Focus(); };
+        var key = new TextBox { Name = "PublicDriveApiKey", PasswordChar = '●', PlaceholderText = hasApiKey ? "Leave blank to use the configured API key" : "Optional Google Drive API key" };
+        var remember = new CheckBox { Name = "RememberPublicDriveKey", Content = "Remember API key on this computer" };
+        var settings = new Expander
+        {
+            Name = "DriveConnectionSettings",
+            Header = "Connection settings",
+            HorizontalAlignment = HorizontalAlignment.Stretch,
+            Content = new StackPanel
+            {
+                Spacing = 12,
+                Children = {
+                new TextBlock { Text = "An optional app API key enables public browsing without sign-in. Without one, the app uses Google sign-in. Your OAuth configuration is managed separately.", TextWrapping = TextWrapping.Wrap }, key, remember }
+            }
+        };
+        settings.PropertyChanged += (_, e) => { if (e.Property == Expander.IsExpandedProperty) Height = settings.IsExpanded ? 650 : 450; };
         var error = new TextBlock { Name = "PublicDriveError", TextWrapping = TextWrapping.Wrap, Foreground = Brushes.OrangeRed };
         var open = new Button { Name = "OpenPublicDrive", Content = "Open link", Classes = { "accent" }, IsDefault = true };
         var cancel = new Button { Content = "Cancel", IsCancel = true };
@@ -30,7 +41,6 @@ public sealed class PublicDriveWindow : Window
                 string input = link.Text?.Trim() ?? "";
                 GoogleDriveService.ParseLink(input);
                 GoogleDriveService.ValidatePublicApiKey(key.Text);
-                if (!hasApiKey && string.IsNullOrWhiteSpace(key.Text)) throw new InvalidOperationException("Enter an API key supplied by your app provider. Google sign-in is not required.");
                 Close(new PublicDriveRequest(input, key.Text?.Trim(), remember.IsChecked == true));
             }
             catch (Exception e) when (e is FormatException or InvalidOperationException) { error.Text = e.Message; }
@@ -44,11 +54,10 @@ public sealed class PublicDriveWindow : Window
                 Spacing = 16,
                 Children =
             {
-                new TextBlock { Text = "Open public Drive link", FontSize = 25, TextWrapping = TextWrapping.Wrap },
-                new TextBlock { Text = "Paste a shared photograph or folder link. In Google Drive, General access must allow Anyone with the link. No Google sign-in is needed.", TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Open Drive link", FontSize = 25, TextWrapping = TextWrapping.Wrap },
+                new TextBlock { Text = "Paste a Google Drive photograph or folder link. We'll try to open it directly. If sign-in is needed, continue in your browser and return here.", TextWrapping = TextWrapping.Wrap },
                 link,
-                new TextBlock { IsVisible = !hasApiKey, Text = "Public browsing is not configured in this build. Google requires an app API key with the Drive API enabled. Ask your app provider for a key, or enter your own below. The key is kept separate from album projects and exports.", TextWrapping = TextWrapping.Wrap },
-                changeKey, key, remember, error,
+                settings, error,
                 new StackPanel { Orientation = Orientation.Horizontal, Spacing = 12, Children = { open, cancel } }
             }
             }

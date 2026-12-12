@@ -48,25 +48,34 @@ public sealed class PreviewNavigationTests
     public async Task FilteredRemovalKeepsSurvivingTileBitmapsAndUpdatesThePreviewCurrent()
     {
         using var folder = new TestFolder(); for (int i = 0; i < 3; i++) folder.Image($"IMG{i}.jpg");
-        var window = new MainWindow(); var vm = window.ViewModel; await vm.OpenProjectAsync(folder.File("filtered.albumproject")); await vm.AddFolderAsync(folder.Path);
-        vm.Bulk(vm.All, p => p.IsSelected = true); vm.SetFilterCommand.Execute("Selected"); vm.Current = vm.Visible[0];
-        window.Show(); window.UpdateLayout(); await Task.Delay(150, TestContext.Current.CancellationToken);
-        var survivor = vm.Visible[1]; var tile = window.GetVisualDescendants().OfType<PhotoTile>().Single(t => ReferenceEquals(t.DataContext, survivor));
-        var image = tile.GetVisualDescendants().OfType<Image>().Single();
-        for (int i = 0; image.Source is null && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
-        var bitmap = image.Source; Assert.NotNull(bitmap); double tileWidth = tile.Bounds.Width;
-        var viewer = new ViewerWindow(vm); viewer.Show(window); viewer.UpdateLayout();
-        var keep = Control<CheckBox>(viewer, "KeepPreviewPhoto"); Assert.True(keep.IsChecked); keep.IsChecked = false;
-        await Task.Delay(50, TestContext.Current.CancellationToken); window.UpdateLayout(); viewer.UpdateLayout();
-        Assert.Equal(2, vm.Visible.Count); Assert.Same(survivor, vm.Current);
-        Assert.Same(tile, window.GetVisualDescendants().OfType<PhotoTile>().Single(t => ReferenceEquals(t.DataContext, survivor)));
-        Assert.Same(bitmap, image.Source);
-        Assert.Equal(tileWidth, tile.Bounds.Width, 1);
-        keep.IsChecked = false; await Task.Delay(30, TestContext.Current.CancellationToken);
-        keep.IsChecked = false; await Task.Delay(30, TestContext.Current.CancellationToken);
-        Assert.Empty(vm.Visible); Assert.Null(vm.Current); Assert.False(keep.IsEnabled);
-        vm.UndoCommand.Execute(null); Assert.Single(vm.Visible); Assert.Same(vm.Visible[0], vm.Current);
-        viewer.Close(); await vm.FlushAsync(); await CloseMain(window);
+        var window = new MainWindow(); var vm = window.ViewModel;
+        try
+        {
+            await vm.OpenProjectAsync(folder.File("filtered.albumproject")); await vm.AddFolderAsync(folder.Path);
+            vm.Bulk(vm.All, p => p.IsSelected = true); vm.SetFilterCommand.Execute("Selected"); vm.Current = vm.Visible[0];
+            window.Show(); window.UpdateLayout(); await Task.Delay(150, TestContext.Current.CancellationToken);
+            var survivor = vm.Visible[1]; var tile = window.GetVisualDescendants().OfType<PhotoTile>().Single(t => ReferenceEquals(t.DataContext, survivor));
+            var image = tile.GetVisualDescendants().OfType<Image>().Single();
+            for (int i = 0; image.Source is null && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            var bitmap = image.Source; Assert.NotNull(bitmap); double tileWidth = tile.Bounds.Width;
+            var viewer = new ViewerWindow(vm); viewer.Show(window); viewer.UpdateLayout();
+            var keep = Control<CheckBox>(viewer, "KeepPreviewPhoto"); Assert.True(keep.IsChecked); keep.IsChecked = false;
+            await Task.Delay(50, TestContext.Current.CancellationToken); window.UpdateLayout(); viewer.UpdateLayout();
+            Assert.Equal(2, vm.Visible.Count); Assert.Same(survivor, vm.Current);
+            Assert.Same(tile, window.GetVisualDescendants().OfType<PhotoTile>().Single(t => ReferenceEquals(t.DataContext, survivor)));
+            Assert.Same(bitmap, image.Source);
+            Assert.Equal(tileWidth, tile.Bounds.Width, 1);
+            keep.IsChecked = false; await Task.Delay(30, TestContext.Current.CancellationToken);
+            keep.IsChecked = false; await Task.Delay(30, TestContext.Current.CancellationToken);
+            Assert.Empty(vm.Visible); Assert.Null(vm.Current); Assert.False(keep.IsEnabled);
+            vm.UndoCommand.Execute(null); Assert.Single(vm.Visible); Assert.Same(vm.Visible[0], vm.Current);
+            viewer.Close(); await vm.FlushAsync();
+        }
+        finally
+        {
+            foreach (var owned in window.OwnedWindows.ToArray()) owned.Close();
+            if (window.IsVisible) await CloseMain(window); else await vm.DisposeAsync();
+        }
     }
 
     [AvaloniaFact]
@@ -151,21 +160,30 @@ public sealed class PreviewNavigationTests
     public async Task ExplicitSourceRescanStillReloadsChangedImagesWithoutLosingSelections()
     {
         using var folder = new TestFolder(); folder.Image("a.jpg");
-        var window = new MainWindow(); var vm = window.ViewModel; await vm.OpenProjectAsync(folder.File("rescan.albumproject")); await vm.AddFolderAsync(folder.Path);
-        vm.Current = vm.Visible[0]; vm.Current.IsSelected = true; window.Show(); window.UpdateLayout();
-        var viewer = new ViewerWindow(vm); viewer.Show(window); viewer.UpdateLayout();
-        var tile = window.GetVisualDescendants().OfType<PhotoTile>().Single(); var thumbnail = tile.GetVisualDescendants().OfType<Image>().Single();
-        for (int i = 0; (thumbnail.Source is null || vm.Preview is null) && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
-        var previousThumbnail = thumbnail.Source; var previousPreview = vm.Preview; var original = vm.Current;
-        Assert.NotNull(previousThumbnail); Assert.NotNull(previousPreview);
-        folder.Image("a.jpg", SkiaSharp.SKColors.Red); File.SetLastWriteTimeUtc(original.Path, original.ModifiedUtc.AddSeconds(5));
-        await vm.AddFolderAsync(folder.Path);
-        for (int i = 0; (thumbnail.Source is null || vm.Preview is null) && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
-        Assert.Same(original, vm.Current); Assert.True(original.IsSelected); Assert.NotNull(thumbnail.Source); Assert.NotNull(vm.Preview);
-        Assert.NotSame(previousThumbnail, thumbnail.Source); Assert.NotSame(previousPreview, vm.Preview);
-        using var bytes = new MemoryStream(); vm.Preview!.Save(bytes); bytes.Position = 0; using var decoded = SkiaSharp.SKBitmap.Decode(bytes);
-        Assert.InRange(decoded.GetPixel(decoded.Width / 2, decoded.Height / 2).Red, (byte)240, (byte)255);
-        viewer.Close(); await vm.FlushAsync(); await CloseMain(window);
+        var window = new MainWindow(); var vm = window.ViewModel;
+        try
+        {
+            await vm.OpenProjectAsync(folder.File("rescan.albumproject")); await vm.AddFolderAsync(folder.Path);
+            vm.Current = vm.Visible[0]; vm.Current.IsSelected = true; window.Show(); window.UpdateLayout();
+            var viewer = new ViewerWindow(vm); viewer.Show(window); viewer.UpdateLayout();
+            var tile = window.GetVisualDescendants().OfType<PhotoTile>().Single(); var thumbnail = tile.GetVisualDescendants().OfType<Image>().Single();
+            for (int i = 0; (thumbnail.Source is null || vm.Preview is null) && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            var previousThumbnail = thumbnail.Source; var previousPreview = vm.Preview; var original = vm.Current;
+            Assert.NotNull(previousThumbnail); Assert.NotNull(previousPreview);
+            folder.Image("a.jpg", SkiaSharp.SKColors.Red); File.SetLastWriteTimeUtc(original.Path, original.ModifiedUtc.AddSeconds(5));
+            await vm.AddFolderAsync(folder.Path);
+            for (int i = 0; (thumbnail.Source is null || vm.Preview is null) && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Same(original, vm.Current); Assert.True(original.IsSelected); Assert.NotNull(thumbnail.Source); Assert.NotNull(vm.Preview);
+            Assert.NotSame(previousThumbnail, thumbnail.Source); Assert.NotSame(previousPreview, vm.Preview);
+            using var bytes = new MemoryStream(); vm.Preview!.Save(bytes); bytes.Position = 0; using var decoded = SkiaSharp.SKBitmap.Decode(bytes);
+            Assert.InRange(decoded.GetPixel(decoded.Width / 2, decoded.Height / 2).Red, (byte)240, (byte)255);
+            viewer.Close(); await vm.FlushAsync();
+        }
+        finally
+        {
+            foreach (var owned in window.OwnedWindows.ToArray()) owned.Close();
+            if (window.IsVisible) await CloseMain(window); else await vm.DisposeAsync();
+        }
     }
 
     private static async Task CloseMain(MainWindow window)

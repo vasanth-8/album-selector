@@ -2,7 +2,7 @@
 
 ## Public links without Google sign-in
 
-The desktop sidebar has **Open public Drive link**, independent of OAuth. It accepts public image links and folder links, recursively pages through image files, preserves folder/file resource keys and downloads original bytes through the existing export planner. Expired public thumbnail links are refreshed from metadata. It does not grant access to private files.
+The desktop sidebar has **Open Drive link**, which tries public access and uses OAuth when authentication is needed. Without a public API key it uses OAuth directly. It accepts public image links and folder links, recursively pages through image files, preserves folder/file resource keys and downloads original bytes through the existing export planner. Expired public thumbnail links are refreshed from metadata. It does not grant access to private files.
 
 The distributor must enable Drive API in a Google Cloud project and provide an API key restricted to the Drive API, with appropriate quota limits. Supply `drive-public.json` beside the executable, or inject it at the repository root before building:
 
@@ -20,11 +20,11 @@ References: [public folder listing](https://developers.google.com/workspace/driv
 
 ## Private folders with Google sign-in
 
-External release blocker: no desktop OAuth client is configured and live authentication has not been tested. Google verification/security assessment has not been completed. End users must not be asked to create Cloud projects.
+Release packages contain no OAuth client configuration. A developer Desktop OAuth file has been configured locally; live authentication has not been completed. Google verification/security assessment has not been completed. End users must not be asked to create Cloud projects.
 
 The distributor creates a Google Cloud project, enables Drive API v3, configures an external OAuth consent screen with an app name/support contact/privacy policy/domain, and registers a Desktop OAuth client. During testing, add authorised test accounts. Read Google's current OAuth restricted-scope verification and security-assessment requirements for drive.readonly before a public release. The integration deliberately requests drive.readonly because drive.file does not grant full browsing of accessible photographs.
 
-Place a distributor configuration named oauth.json beside AlbumSelector.exe:
+Save Google's original downloaded Desktop client JSON as oauth.json in the per-user app-data folder (%LOCALAPPDATA%\AlbumSelector on Windows), or beside AlbumSelector.exe. The local app-data copy takes priority and is never packaged. The existing custom format is also accepted:
 
 ```json
 { "ClientId": "DESKTOP_CLIENT_ID.apps.googleusercontent.com", "ClientSecret": "DESKTOP_CLIENT_SECRET_IF_ISSUED" }
@@ -34,7 +34,7 @@ Desktop clients are public clients: the client secret is not a security boundary
 
 Authentication uses the system browser, a random loopback port, state validation, PKCE S256, a three-minute callback deadline, refresh tokens and HTTPS token exchange. Windows storage is DPAPI ciphertext scoped to the current account. macOS/Linux currently retain tokens only in memory; native Keychain/Secret Service adapters remain pending. There is no plaintext persistence fallback.
 
-The authenticated UI imports root (My Drive), sharedWithMe or Drive folder URLs. API requests are paginated, cancellation-aware, use all-drives flags, selective fields and bounded exponential backoff for 429/5xx. Full Shared Drive discovery, shortcut resolution, authenticated individual-file import, authenticated root-folder resource keys, interrupted download resume, account collections and offline thumbnail persistence are not complete. Public image import and public root-folder resource keys are implemented separately above. Do not advertise full Drive acceptance without live testing.
+The authenticated UI imports root (My Drive), sharedWithMe or Drive folder URLs. API requests are paginated, cancellation-aware, use all-drives flags, selective fields and bounded exponential backoff for 429/5xx. Full Shared Drive discovery, shortcut resolution, interrupted download resume, account collections and offline thumbnail persistence are not complete. Public image import and public root-folder resource keys are implemented separately above. Do not advertise full Drive acceptance without live testing.
 
 Official references:
 - https://developers.google.com/identity/protocols/oauth2/native-app

@@ -83,3 +83,12 @@ Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LI
 - [x] Refresh expired public thumbnails and report permissions without OAuth fallback.
 - [x] Allow session keys, optional local persistence and key replacement; exclude key configuration from Git/source archives.
 - [ ] Validate live Google requests with a real app API key and public test link; neither is supplied.
+
+## Desktop 0.4.6
+
+- [x] Use Open Drive link for either public or private image/folder URLs; keep optional connection settings collapsed.
+- [x] Check linked-item metadata before listing, then retry with OAuth on authentication-related access failures.
+- [x] Use OAuth directly if no public API key exists; avoid login for API configuration/quota failures.
+- [x] Accept downloaded Desktop OAuth JSON, reject Web clients and malformed configuration with readable messages.
+- [x] Configure the supplied Desktop credentials in per-user app data, outside source and release packages.
+- [ ] Complete live Google sign-in with the user's browser and verify a real Drive link.

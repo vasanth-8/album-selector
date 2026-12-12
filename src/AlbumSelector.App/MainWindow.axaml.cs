@@ -171,12 +171,12 @@ public partial class MainWindow : Window
             if (request.RememberKey)
                 await File.WriteAllTextAsync(Path.Combine(AppPaths.Data, "drive-public.json"), System.Text.Json.JsonSerializer.Serialize(new { ApiKey = request.ApiKey }));
         }
-        await ViewModel.AddDriveAsync(request.Link, "Public Drive", publicAccess: true);
+        await ViewModel.OpenDriveLinkAsync(request.Link);
     });
 
     private async void ConnectDrive(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        string configuration = Path.Combine(AppContext.BaseDirectory, "oauth.json");
+        string configuration = GoogleDriveService.OAuthConfigurationFile;
         try { await GoogleDriveService.ReadConfigurationAsync(configuration); }
         catch (InvalidOperationException)
         {
@@ -191,9 +191,8 @@ public partial class MainWindow : Window
         string id = input;
         if (Uri.IsWellFormedUriString(input, UriKind.Absolute))
         {
-            var link = GoogleDriveService.ParseLink(input);
-            if (!link.IsFolder) { await Dialogs.Message(this, "Folder required", "This import currently accepts folder links. Individual file links are not yet supported by the import interface."); return; }
-            id = link.Id;
+            GoogleDriveService.ParseLink(input);
+            id = input;
         }
         else if (input is not ("root" or "sharedWithMe")) throw new FormatException("Use a Drive folder link, root or sharedWithMe.");
         await ViewModel.AddDriveAsync(id, input == "root" ? "My Drive" : input == "sharedWithMe" ? "Shared with me" : "Drive folder");

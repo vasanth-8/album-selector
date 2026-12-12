@@ -22,14 +22,14 @@ public sealed class PublicDriveUiTests
         var dialog = new PublicDriveWindow(configured) { RequestedThemeVariant = ThemeVariant.Dark };
         var result = dialog.ShowDialog<PublicDriveRequest?>(owner); dialog.UpdateLayout();
         var open = Find<Button>(dialog, "OpenPublicDrive"); var link = Find<TextBox>(dialog, "PublicDriveLink");
-        Assert.Equal(!configured, Find<TextBox>(dialog, "PublicDriveApiKey").IsVisible);
+        Assert.Equal("Open Drive link", dialog.Title);
+        Assert.False(Find<Expander>(dialog, "DriveConnectionSettings").IsExpanded);
         link.Text = "https://example.com/folder"; open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         Assert.False(result.IsCompleted); Assert.Contains("HTTPS Google Drive", Find<TextBlock>(dialog, "PublicDriveError").Text);
         link.Text = "https://drive.google.com/drive/folders/public-folder?resourcekey=folder-key";
         if (!configured)
         {
-            open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Assert.False(result.IsCompleted);
-            Assert.Contains("API key", Find<TextBlock>(dialog, "PublicDriveError").Text);
+            Find<Expander>(dialog, "DriveConnectionSettings").IsExpanded = true;
             Find<TextBox>(dialog, "PublicDriveApiKey").Text = "test-api-key";
             Find<CheckBox>(dialog, "RememberPublicDriveKey").IsChecked = true;
         }
@@ -42,6 +42,16 @@ public sealed class PublicDriveUiTests
         }
         open.RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); var request = await result;
         Assert.NotNull(request); Assert.Equal(link.Text, request.Link); Assert.Equal(!configured, request.RememberKey); owner.Close();
+    }
+
+    [AvaloniaFact]
+    public async Task DriveLinkDoesNotRequireAnApiKeyInThePasteDialog()
+    {
+        var owner = new Window(); owner.Show(); var dialog = new PublicDriveWindow(false);
+        var pending = dialog.ShowDialog<PublicDriveRequest?>(owner);
+        Find<TextBox>(dialog, "PublicDriveLink").Text = "https://drive.google.com/drive/folders/private";
+        Find<Button>(dialog, "OpenPublicDrive").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        var request = await pending; Assert.NotNull(request); Assert.True(string.IsNullOrEmpty(request.ApiKey)); owner.Close();
     }
 
     [AvaloniaFact]
