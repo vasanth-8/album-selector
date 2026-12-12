@@ -170,7 +170,11 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         if (stored is not null)
         {
             tokens = JsonSerializer.Deserialize<OAuthTokens>(stored);
-            if (tokens is not null) { await EnsureTokenAsync(ct); return; }
+            if (tokens is not null)
+            {
+                try { await EnsureTokenAsync(ct); return; }
+                catch (InvalidOperationException) { tokens = null; await credentials.DeleteAsync(); }
+            }
         }
         string verifier = B64(RandomNumberGenerator.GetBytes(48)), state = B64(RandomNumberGenerator.GetBytes(32));
         // Reserve a loopback port, release it, then bind HttpListener; state and exact-path checks protect the callback.
@@ -324,6 +328,7 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
     {
         string? S(string key) => file.TryGetProperty(key, out var value) ? value.GetString() : null;
         string id = file.GetProperty("id").GetString()!;
+        int Dimension(string name) => file.TryGetProperty("imageMediaMetadata", out var metadata) && metadata.TryGetProperty(name, out var dimension) && dimension.TryGetInt32(out int value) ? value : 0;
         return new Photo
         {
             Id = source.Id + ":" + id,
@@ -334,6 +339,8 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
             RelativePath = path,
             ResourceKey = S("resourceKey") ?? resourceKey,
             ThumbnailUrl = S("thumbnailLink"),
+            Width = Dimension("width"),
+            Height = Dimension("height"),
             Size = long.TryParse(S("size"), out var size) ? size : 0,
             ModifiedUtc = DateTime.TryParse(S("modifiedTime"), out var date) ? date.ToUniversalTime() : DateTime.UtcNow
         };
@@ -365,8 +372,23 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
                     await file.WriteAsync(buffer.AsMemory(0, read), ct);
                 }
             }
-            return await images.ThumbnailAsync(new Photo { Id = photo.Id, SourceId = photo.SourceId,
-                Path = temporary, Size = photo.Size, ModifiedUtc = photo.ModifiedUtc }, 2048, ct);
+            using (var stream = File.OpenRead(temporary))
+            using (var codec = SkiaSharp.SKCodec.Create(stream))
+            {
+                if (codec is not null)
+                {
+                    bool swap = codec.EncodedOrigin is SkiaSharp.SKEncodedOrigin.LeftTop or SkiaSharp.SKEncodedOrigin.RightTop or SkiaSharp.SKEncodedOrigin.RightBottom or SkiaSharp.SKEncodedOrigin.LeftBottom;
+                    photo.Width = swap ? codec.Info.Height : codec.Info.Width; photo.Height = swap ? codec.Info.Width : codec.Info.Height;
+                }
+            }
+            return await images.ThumbnailAsync(new Photo
+            {
+                Id = photo.Id,
+                SourceId = photo.SourceId,
+                Path = temporary,
+                Size = photo.Size,
+                ModifiedUtc = photo.ModifiedUtc
+            }, 2048, ct);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }
@@ -381,11 +403,11 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
             using var response = await GetAsync(photo.ThumbnailUrl, ct, publicAccess: IsPublic(photo));
             return await response.Content.ReadAsByteArrayAsync(ct);
         }
-        try { if (photo.ThumbnailUrl is not null || !IsPublic(photo)) return await FetchAsync(); }
-        catch (HttpRequestException e) when (IsPublic(photo) && e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) { }
+        try { if (photo.ThumbnailUrl is not null) return await FetchAsync(); }
+        catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) { }
         // Drive thumbnail URLs expire. Reopening a project must not depend on yesterday's URL.
         using var metadata = await GetAsync("https://www.googleapis.com/drive/v3/files/" + Uri.EscapeDataString(photo.DriveId!) + "?supportsAllDrives=true&fields=thumbnailLink", ct,
-            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey, publicAccess: true);
+            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey, publicAccess: IsPublic(photo));
         using var document = JsonDocument.Parse(await metadata.Content.ReadAsStringAsync(ct));
         photo.ThumbnailUrl = document.RootElement.TryGetProperty("thumbnailLink", out var thumbnail) ? thumbnail.GetString() : null;
         return await FetchAsync();

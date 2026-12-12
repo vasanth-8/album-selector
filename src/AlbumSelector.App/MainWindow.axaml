@@ -64,7 +64,7 @@
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
       <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto">
         <StackPanel Margin="24,22,24,14" Spacing="5">
-          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding ViewTitle}" FontSize="27" FontWeight="SemiBold" /><Button Grid.Column="1" Content="Refresh" Click="RefreshSources" ToolTip.Tip="Rescan local sources · F5" /></Grid>
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding ViewTitle}" FontSize="27" FontWeight="SemiBold" /><Button Grid.Column="1" Content="Refresh" Click="RefreshSources" ToolTip.Tip="Refresh local and Drive sources · F5" /></Grid>
           <TextBlock Text="The photographs worth keeping, all in one place." Classes="muted" FontSize="12" />
         </StackPanel>
         <Grid Grid.Row="1" Margin="24,0,24,12" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">

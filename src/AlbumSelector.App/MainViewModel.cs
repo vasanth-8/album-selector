@@ -44,7 +44,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private readonly Dictionary<string, ReviewSnapshot> last = [];
     public UserPreferences Preferences { get; }
     public ImageService Images { get; private set; }
-    public GoogleDriveService Drive { get; } = new(new HttpClient { Timeout = TimeSpan.FromMinutes(3) }, new SecureCredentialStore());
+    public GoogleDriveService Drive { get; }
+    private readonly string? driveConfigurationFile;
     public ObservableCollection<PhotoRow> Rows { get; } = [];
     public ObservableCollection<FolderItem> Folders { get; } = [];
     public ObservableCollection<PhotoSource> Sources { get; } = [];
@@ -75,8 +76,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public event Action? PreviewChanged;
     public event Action? ThumbnailsInvalidated;
 
-    public MainViewModel(UserPreferences? preferences = null)
+    public MainViewModel(UserPreferences? preferences = null, GoogleDriveService? drive = null, string? driveConfigurationFile = null)
     {
+        Drive = drive ?? new(new HttpClient { Timeout = TimeSpan.FromMinutes(3) }, new SecureCredentialStore());
+        this.driveConfigurationFile = driveConfigurationFile;
         Preferences = preferences ?? UserPreferences.Load(); columns = Preferences.ThumbnailColumns;
         Images = new ImageService(AppPaths.Cache, Preferences.Workers);
         autosave = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(350) };
@@ -104,12 +107,19 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         foreach (var p in all) p.PropertyChanged -= PhotoChanged;
         all.Clear(); last.Clear(); dirty.Clear(); undo.Clear(); redo.Clear(); Sources.Clear();
         all.AddRange(await Task.Run(() => store.ReadPhotosAsync()));
+        int duplicatesRemoved = await DriveProjectRepair.ConsolidateAsync(store, all);
         foreach (var s in await store.ReadSourcesAsync()) Sources.Add(s);
         foreach (var p in all) Attach(p);
         selectionSequence = all.Select(p => p.SelectionOrder).DefaultIfEmpty().Max();
         ProjectTitle = Path.GetFileNameWithoutExtension(path); SaveStatus = "Saved";
+        string? driveNotice = null;
+        if (all.Any(p => p.DriveId is not null && !GoogleDriveService.IsPublic(p)) && !Drive.IsConnected)
+        {
+            await RunAsync("Restoring Google Drive connection", ct => Drive.ConnectAsync(driveConfigurationFile ?? GoogleDriveService.OAuthConfigurationFile, ct));
+            if (!Drive.IsConnected) driveNotice = Status;
+        }
         Preferences.Remember(path); BuildFolders(); RefreshView();
-        Status = $"Opened {ProjectTitle}. {all.Count:N0} photographs restored.";
+        Status = $"Opened {ProjectTitle}. {all.Count:N0} photographs restored." + (duplicatesRemoved > 0 ? $" Consolidated {duplicatesRemoved:N0} repeated Drive entries; project backup saved." : "") + (driveNotice is null ? "" : " " + driveNotice);
     }
 
     private async Task EnsureProjectAsync()
@@ -155,12 +165,16 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     public async Task AddDriveAsync(string folderId, string name, bool publicAccess = false)
     {
+        if (Uri.IsWellFormedUriString(folderId, UriKind.Absolute)) { await OpenDriveLinkAsync(folderId); return; }
         await EnsureProjectAsync();
         var source = new PhotoSource((publicAccess ? GoogleDriveService.PublicSourcePrefix : "") + Guid.NewGuid().ToString("N"), name, folderId, publicAccess ? "drive-public" : "drive");
         await RunAsync("Browsing Google Drive", async ct =>
         {
             var items = new List<Photo>();
             await foreach (var p in Drive.ScanAsync(source, ct)) items.Add(p);
+            var known = all.Where(p => p.DriveId is not null).Select(p => p.DriveId!).ToHashSet(StringComparer.Ordinal);
+            items.RemoveAll(p => !known.Add(p.DriveId!));
+            if (items.Count == 0) { ThumbnailsInvalidated?.Invoke(); LoadPreview(Current); Status = "Drive reconnected. These photographs are already in the project; selections preserved."; return; }
             await store!.AddSourceAsync(source, ct); await store.UpsertPhotosAsync(items, ct);
             Sources.Add(source); foreach (var p in items) { all.Add(p); Attach(p); }
             BuildFolders(); RefreshView(); Status = $"Added {items.Count:N0} Drive photographs. Originals have not been downloaded.";
@@ -175,14 +189,45 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var imported = await Drive.ImportLinkAsync(link, async token =>
             {
                 Status = "Google sign-in is needed. Complete sign-in in your browser, then return here.";
-                await Drive.ConnectAsync(GoogleDriveService.OAuthConfigurationFile, token);
+                await Drive.ConnectAsync(driveConfigurationFile ?? GoogleDriveService.OAuthConfigurationFile, token);
                 Status = "Signed in. Loading Drive photographs…";
             }, ct, new Progress<string>(message => { if (Busy) Status = message; }));
             Status = $"Saving {imported.Photos.Count:N0} Drive photographs to the project…";
-            await store!.AddSourceAsync(imported.Source, ct); await store.UpsertPhotosAsync(imported.Photos, ct);
-            Sources.Add(imported.Source); foreach (var photo in imported.Photos) { all.Add(photo); Attach(photo); }
-            BuildFolders(); RefreshView(); Status = $"Added {imported.Photos.Count:N0} Drive photographs. Originals have not been downloaded.";
+            static string Key(PhotoSource source) => Uri.IsWellFormedUriString(source.Location, UriKind.Absolute) ? GoogleDriveService.ParseLink(source.Location).Id : source.Location;
+            var source = Sources.FirstOrDefault(s => s.Kind.StartsWith("drive", StringComparison.Ordinal) && Key(s) == Key(imported.Source)) ?? imported.Source;
+            var existing = all.Where(p => p.DriveId is not null).GroupBy(p => p.DriveId!).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
+            var added = new List<Photo>(); var updated = new List<Photo>();
+            foreach (var photo in imported.Photos)
+            {
+                if (existing.TryGetValue(photo.DriveId!, out var old))
+                { old.ThumbnailUrl = photo.ThumbnailUrl; old.ResourceKey = photo.ResourceKey ?? old.ResourceKey; updated.Add(old); continue; }
+                photo.SourceId = source.Id; photo.SourceName = source.Name; photo.Id = source.Id + ":" + photo.DriveId;
+                existing.Add(photo.DriveId!, photo); added.Add(photo);
+            }
+            if (added.Count > 0)
+            {
+                await store!.AddSourceAsync(source, ct); if (!Sources.Any(s => s.Id == source.Id)) Sources.Add(source);
+            }
+            await store!.UpsertPhotosAsync(added.Concat(updated), ct);
+            foreach (var photo in added) { all.Add(photo); Attach(photo); }
+            BuildFolders(); RefreshView(); ThumbnailsInvalidated?.Invoke(); LoadPreview(Current);
+            Status = $"Added {added.Count:N0} new Drive photographs; refreshed {updated.Count:N0} existing photographs. Selections preserved.";
         });
+    }
+
+    public async Task RefreshSourcesAsync()
+    {
+        if (all.Any(p => p.DriveId is not null && !GoogleDriveService.IsPublic(p)) && !Drive.IsConnected)
+        {
+            await RunAsync("Restoring Google Drive connection", ct => Drive.ConnectAsync(driveConfigurationFile ?? GoogleDriveService.OAuthConfigurationFile, ct));
+            if (!Drive.IsConnected) return;
+        }
+        foreach (var source in Sources.GroupBy(s => (s.Kind, s.Location)).Select(g => g.First()).ToArray())
+        {
+            if (source.Kind == "local") await AddFolderAsync(source.Location);
+            else if (source.Kind.StartsWith("drive", StringComparison.Ordinal)) await AddDriveAsync(source.Location, source.Name);
+        }
+        ThumbnailsInvalidated?.Invoke(); LoadPreview(Current);
     }
 
     private void Attach(Photo photo) { photo.PropertyChanged += PhotoChanged; last[photo.Id] = ReviewSnapshot.Capture(photo); }
@@ -417,10 +462,25 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         PreviewStatus = "Loading preview…";
         try
         {
+            if (p.DriveId is not null)
+            {
+                try
+                {
+                    var thumbnailBytes = await Drive.ThumbnailAsync(p, ct); ct.ThrowIfCancellationRequested();
+                    Preview = new Bitmap(new MemoryStream(thumbnailBytes)); PreviewChanged?.Invoke();
+                    PreviewStatus = "Loading sharper preview…";
+                }
+                catch (Exception e) when (e is not OperationCanceledException) { /* Original download can still succeed without a thumbnail. */ }
+            }
             byte[] bytes = p.DriveId is null ? await Images.ThumbnailAsync(p, 1600, ct) : await Drive.PreviewAsync(p, Images, ct);
             ct.ThrowIfCancellationRequested(); var bitmap = new Bitmap(new MemoryStream(bytes));
             var previous = Preview; Preview = bitmap; PreviewChanged?.Invoke(); previous?.Dispose();
             PreviewStatus = p.Summary;
+            if (p.DriveId is not null && Current == p)
+            {
+                OnPropertyChanged(nameof(Current));
+                if (store is not null) await store.SaveImageDimensionsAsync(p);
+            }
             if (p.DriveId is null && p.Width == 0)
             {
                 await Task.Run(() =>

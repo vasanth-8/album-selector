@@ -130,7 +130,7 @@ public partial class MainWindow : Window
         foreach (var folder in folders) if (folder.TryGetLocalPath() is { } path) await ViewModel.AddFolderAsync(path);
     }
     private async void RefreshSources(object? sender, RoutedEventArgs e) => await Guard(async () =>
-    { foreach (var source in ViewModel.Sources.Where(s => s.Kind == "local").ToArray()) await ViewModel.AddFolderAsync(source.Location); });
+    { await ViewModel.RefreshSourcesAsync(); });
     private void ClearFolderFilter(object? sender, RoutedEventArgs e) => ViewModel.ClearFolder();
     private void FilterChanged(object? sender, SelectionChangedEventArgs e)
     { if (sender is ComboBox { SelectedItem: string filter }) ViewModel.SetFilterCommand.Execute(filter); }

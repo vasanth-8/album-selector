@@ -37,7 +37,7 @@ public sealed partial class Photo : ObservableObject
     [ObservableProperty] private string tags = "";
     [ObservableProperty] private string colour = "";
     [ObservableProperty] private long selectionOrder;
-    [JsonIgnore] public string Summary => $"{Width:N0} × {Height:N0}  ·  {Size / 1048576d:0.0} MB";
+    [JsonIgnore] public string Summary => (Width > 0 && Height > 0 ? $"{Width:N0} × {Height:N0}" : "Resolution not loaded") + $"  ·  {Size / 1048576d:0.0} MB";
     [JsonIgnore] public string RatingText => new('★', Rating);
 }
 

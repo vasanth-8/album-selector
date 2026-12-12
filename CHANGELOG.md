@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.7 — saved Drive projects and previews
+
+- Restore Drive sessions on project open, reconnect when required, and make Refresh handle Drive sources.
+- Prevent repeat imports; back up and consolidate existing duplicate Drive entries while preserving review choices.
+- Show thumbnail placeholders while sharper previews load, and persist original image dimensions.
+- Include the recent simpler export controls, Drive loading indicator and removal of the unused selection goal.
+- Full regression suite: 233 passed, zero failed/skipped. Windows x64 patch; live Google sign-in is not part of automated HTTP tests.
+
 ## 0.4.6 — Drive link sign-in fallback
 
 - Rename the entry to Open Drive link and accept public or private photograph/folder URLs through one paste dialog.

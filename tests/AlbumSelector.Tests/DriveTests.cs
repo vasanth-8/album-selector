@@ -4,11 +4,92 @@ using System.Net;
 using System.Text;
 using System.Text.Json;
 using Xunit;
+using AlbumSelector.App;
+using Avalonia.Headless.XUnit;
 
 namespace AlbumSelector.Tests;
 
 public class DriveTests
 {
+    private sealed class AsyncHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => reply(request).WaitAsync(cancellationToken);
+    }
+
+    [AvaloniaFact]
+    public async Task PreviewShowsThumbnailBeforeOriginalAndPersistsOriginalDimensions()
+    {
+        using var folder = new TestFolder(); string project = folder.File("progressive.albumproject");
+        using var small = new SkiaSharp.SKBitmap(160, 100); using var large = new SkiaSharp.SKBitmap(1800, 1200);
+        using var thumb = small.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90); using var original = large.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90);
+        var finish = new TaskCompletionSource<HttpResponseMessage>();
+        using var client = new HttpClient(new AsyncHandler(request => request.RequestUri!.Host == "www.googleapis.com" ? finish.Task
+            : Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(thumb.ToArray()) })));
+        var source = new PhotoSource("public-drive:progressive", "Public", "https://drive.google.com/drive/folders/album", "drive-public");
+        var photo = new Photo { Id = "progressive:image", SourceId = source.Id, DriveId = "image", RelativePath = "one.jpg", ThumbnailUrl = "https://images.googleusercontent.com/thumbnail" };
+        await using (var store = new ProjectStore(project)) { await store.InitialiseAsync(); await store.AddSourceAsync(source); await store.UpsertPhotosAsync([photo]); }
+        var drive = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" }; var vm = new MainViewModel(drive: drive);
+        try
+        {
+            await vm.OpenProjectAsync(project); vm.Current = vm.All.Single();
+            for (int i = 0; vm.Preview is null && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.NotNull(vm.Preview); Assert.Equal(160, vm.Preview.PixelSize.Width); Assert.Contains("sharper", vm.PreviewStatus);
+            finish.SetResult(new(HttpStatusCode.OK) { Content = new ByteArrayContent(original.ToArray()) });
+            for (int i = 0; (vm.Preview?.PixelSize.Width != 1800 || vm.Current.Width != 1800) && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Equal(1800, vm.Preview!.PixelSize.Width); Assert.Equal(1800, vm.Current.Width); Assert.Equal(1200, vm.Current.Height);
+            Assert.DoesNotContain("0 × 0", vm.PreviewStatus);
+        }
+        finally { await vm.DisposeAsync(); }
+        await using var reopened = new ProjectStore(project); await reopened.InitialiseAsync();
+        var saved = Assert.Single(await reopened.ReadPhotosAsync()); Assert.Equal(1800, saved.Width); Assert.Equal(1200, saved.Height);
+    }
+    [AvaloniaFact]
+    public async Task SavedDriveProjectReconnectsRepairsDuplicatesAndRepeatedLinksPreserveSelections()
+    {
+        using var folder = new TestFolder(); string project = folder.File("saved.albumproject"), config = folder.File("oauth.json");
+        await File.WriteAllTextAsync(config, """{"ClientId":"test-client"}""");
+        string link = "https://drive.google.com/drive/folders/album";
+        await using (var store = new ProjectStore(project))
+        {
+            await store.InitialiseAsync();
+            await store.AddSourceAsync(new("s1", "Album", link, "drive")); await store.AddSourceAsync(new("s2", "Album", link, "drive"));
+            Photo[] duplicates = [new() { Id = "s1:p", SourceId = "s1", DriveId = "p", RelativePath = "one.jpg", IsSelected = true, Rating = 4, Tags = "first" },
+                new() { Id = "s2:p", SourceId = "s2", DriveId = "p", RelativePath = "one.jpg", IsFavourite = true, Tags = "second" }];
+            await store.UpsertPhotosAsync(duplicates); await store.SaveReviewAsync(duplicates);
+        }
+        using var client = new HttpClient(new MockHandler(request =>
+        {
+            Assert.NotNull(request.Headers.Authorization);
+            return request.RequestUri!.AbsolutePath.EndsWith("/album") ? Json("""{"name":"Album","mimeType":"application/vnd.google-apps.folder"}""")
+                : Json("""{"files":[{"id":"p","name":"one.jpg","mimeType":"image/jpeg"},{"id":"new","name":"two.jpg","mimeType":"image/jpeg"}]}""");
+        }));
+        var drive = new GoogleDriveService(client, new MemoryCredentials()); var vm = new MainViewModel(drive: drive, driveConfigurationFile: config);
+        try
+        {
+            await vm.OpenProjectAsync(project); Assert.True(drive.IsConnected); var survivor = Assert.Single(vm.All);
+            Assert.True(survivor.IsSelected); Assert.True(survivor.IsFavourite); Assert.Equal(4, survivor.Rating); Assert.Contains("first", survivor.Tags); Assert.Contains("second", survivor.Tags);
+            Assert.Single(Directory.GetFiles(folder.Path, "*.bak"));
+            await vm.OpenDriveLinkAsync(link); await vm.OpenDriveLinkAsync(link); await vm.RefreshSourcesAsync();
+            Assert.Equal(2, vm.All.Count); Assert.Equal(2, vm.All.Select(p => p.DriveId).Distinct().Count()); Assert.True(survivor.IsSelected);
+            await vm.FlushAsync();
+        }
+        finally { await vm.DisposeAsync(); }
+        await using var reopened = new ProjectStore(project); await reopened.InitialiseAsync(); Assert.Equal(2, (await reopened.ReadPhotosAsync()).Count);
+    }
+
+    [Fact]
+    public async Task AuthenticatedExpiredThumbnailRefreshesWithoutReimporting()
+    {
+        using var folder = new TestFolder(); var config = folder.File("oauth.json"); await File.WriteAllTextAsync(config, """{"ClientId":"test-client"}""");
+        using var client = new HttpClient(new MockHandler(request =>
+        {
+            Assert.NotNull(request.Headers.Authorization);
+            if (request.RequestUri!.Host == "www.googleapis.com") return Json("""{"thumbnailLink":"https://images.googleusercontent.com/new"}""");
+            return request.RequestUri.AbsolutePath == "/old" ? new(HttpStatusCode.Forbidden) : new(HttpStatusCode.OK) { Content = new ByteArrayContent([42]) };
+        }));
+        var drive = new GoogleDriveService(client, new MemoryCredentials()); await drive.ConnectAsync(config, default);
+        Assert.Equal(new byte[] { 42 }, await drive.ThumbnailAsync(new() { DriveId = "p", ThumbnailUrl = "https://images.googleusercontent.com/old" }, default));
+    }
     [Fact]
     public async Task LargeDrivePreviewDecodesOriginalInsteadOfSmallThumbnail()
     {

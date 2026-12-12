@@ -219,6 +219,25 @@ public sealed class ProjectStore(string filePath) : IProjectStore
         await tx.CommitAsync(cancellationToken);
     }, cancellationToken);
 
+    public Task SaveImageDimensionsAsync(Photo photo) => WithGate(async () =>
+    {
+        using var command = Db.CreateCommand(); command.CommandText = "UPDATE photos SET width=$width,height=$height WHERE id=$id";
+        command.Parameters.AddWithValue("$id", photo.Id); command.Parameters.AddWithValue("$width", photo.Width); command.Parameters.AddWithValue("$height", photo.Height);
+        await command.ExecuteNonQueryAsync();
+    }, default);
+
+    public Task RemoveDuplicatePhotoEntriesAsync(IEnumerable<string> ids) => WithGate(async () =>
+    {
+        using var transaction = Db.BeginTransaction();
+        foreach (string id in ids)
+        {
+            using var command = Db.CreateCommand(); command.Transaction = transaction;
+            command.CommandText = "DELETE FROM photos WHERE id=$id"; command.Parameters.AddWithValue("$id", id);
+            await command.ExecuteNonQueryAsync();
+        }
+        await transaction.CommitAsync();
+    }, default);
+
     public async ValueTask DisposeAsync()
     {
         await gate.WaitAsync();

@@ -67,3 +67,11 @@ The sidebar uses one scrollbar for navigation, Sources & folders and Categories.
 Filename lists now default to filenames only. Enable Group filename list by category to include category grouping, or Include detailed metadata to retain the detailed CSV/XLSX/JSON report fields. TXT/PDF remain filename-oriented formats.
 
 For original copies, Organise copied photographs into category folders is a separate checkbox. Unchecked copies into the chosen destination root; checked uses the selected category strategy. The destination preview and batch conflict scan use this setting before any originals are copied. Originals remain unchanged.
+
+## Drive project recovery (0.4.7)
+
+Opening a saved authenticated Drive project restores the saved session before displaying thumbnails. When credentials have expired and cannot refresh, Google sign-in opens without requiring a new link. Refresh/F5 now handles Drive sources as well as local folders. Reopening the same link refreshes known Drive file IDs and adds only new photographs, preserving review choices.
+
+Older projects with repeated Drive IDs are backed up beside the project as .before-drive-dedup-<id>.bak before duplicate entries are consolidated. Keep/favourite flags, ratings, tags and manual choices are merged; the original project backup retains all old entries, including conflicting review details. Original photographs are never modified.
+
+Drive previews display a small thumbnail while downloading the sharper original-derived preview. Original image dimensions are read from metadata/the original and saved to the project. Unknown dimensions display Resolution not loaded instead of 0 × 0.
