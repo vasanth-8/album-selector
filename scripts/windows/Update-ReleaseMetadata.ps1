@@ -35,6 +35,6 @@ if (Test-Path -LiteralPath (Join-Path $artifactRoot 'INSTALL_REPORT.txt')) {
 $lines = Get-ChildItem -LiteralPath $releaseRoot -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object {
     (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
 }
-[IO.File]::WriteAllLines((Join-Path $releaseRoot 'SHA256SUMS.txt'), [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
+[IO.File]::WriteAllText((Join-Path $releaseRoot 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 & (Join-Path $PSScriptRoot 'Invoke-AlbumBuild.ps1') -Action verify_release
 if (!$?) { throw 'Release metadata verification failed.' }

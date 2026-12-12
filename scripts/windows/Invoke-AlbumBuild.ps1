@@ -39,7 +39,7 @@ function Write-Checksums {
     $lines = Get-ChildItem -LiteralPath $releaseRoot -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object {
         (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
     }
-    [IO.File]::WriteAllLines((Join-Path $releaseRoot 'SHA256SUMS.txt'), [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
+    [IO.File]::WriteAllText((Join-Path $releaseRoot 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 }
 Write-Host "Album Selector | $Action | $Configuration | $Runtime"
 $logFile = Join-Path $artifactRoot ($Action + '-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '.log')
