@@ -130,7 +130,8 @@
       </Border>
     </Grid>
     <Border x:Name="StatusFooter" Grid.Row="2" BorderBrush="#303945" BorderThickness="0,1,0,0" Padding="18,8" ClipToBounds="True">
-      <Grid RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4">
+      <Grid RowDefinitions="Auto,Auto,Auto" ColumnDefinitions="*,Auto" RowSpacing="4">
+        <ProgressBar x:Name="TaskProgress" Grid.Row="2" Grid.ColumnSpan="2" IsIndeterminate="True" IsVisible="{Binding Busy}" Height="4" HorizontalAlignment="Stretch" />
         <WrapPanel>
          <TextBlock x:Name="PhotoCounts" Text="{Binding Counts}" FontSize="11" Margin="0,0,18,0" VerticalAlignment="Center" />
          <TextBlock Text="{Binding SelectionSummary}" FontSize="11" Foreground="#DBB681" VerticalAlignment="Center" />

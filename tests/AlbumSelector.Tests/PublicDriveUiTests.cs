@@ -11,6 +11,19 @@ namespace AlbumSelector.Tests;
 
 public sealed class PublicDriveUiTests
 {
+    [AvaloniaFact]
+    public async Task LoadingTaskShowsAnAnimatedIndicatorUntilCompletion()
+    {
+        var main = new MainWindow(); main.Show();
+        var finish = new TaskCompletionSource();
+        var task = main.ViewModel.RunAsync("Loading Drive photographs", _ => finish.Task);
+        main.UpdateLayout();
+        var progress = main.FindControl<ProgressBar>("TaskProgress")!;
+        Assert.True(progress.IsVisible); Assert.True(progress.IsIndeterminate);
+        Assert.Contains("Loading Drive", main.ViewModel.Status);
+        finish.SetResult(); await task; main.UpdateLayout(); Assert.False(progress.IsVisible);
+        var closed = new TaskCompletionSource(); main.Closed += (_, _) => closed.TrySetResult(); main.Close(); await closed.Task.WaitAsync(TimeSpan.FromSeconds(10));
+    }
     private static T Find<T>(Window window, string name) where T : Control => window.GetLogicalDescendants().OfType<T>().Single(c => c.Name == name);
 
     [AvaloniaTheory]

@@ -176,7 +176,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             {
                 Status = "Google sign-in is needed. Complete sign-in in your browser, then return here.";
                 await Drive.ConnectAsync(GoogleDriveService.OAuthConfigurationFile, token);
-            }, ct);
+                Status = "Signed in. Loading Drive photographs…";
+            }, ct, new Progress<string>(message => { if (Busy) Status = message; }));
+            Status = $"Saving {imported.Photos.Count:N0} Drive photographs to the project…";
             await store!.AddSourceAsync(imported.Source, ct); await store.UpsertPhotosAsync(imported.Photos, ct);
             Sources.Add(imported.Source); foreach (var photo in imported.Photos) { all.Add(photo); Attach(photo); }
             BuildFolders(); RefreshView(); Status = $"Added {imported.Photos.Count:N0} Drive photographs. Originals have not been downloaded.";

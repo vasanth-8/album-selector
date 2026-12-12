@@ -80,11 +80,12 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
     public static string OAuthConfigurationFile => File.Exists(Path.Combine(AppPaths.Data, "oauth.json"))
         ? Path.Combine(AppPaths.Data, "oauth.json") : Path.Combine(AppContext.BaseDirectory, "oauth.json");
 
-    public async Task<DriveImport> ImportLinkAsync(string input, Func<CancellationToken, Task> authenticate, CancellationToken ct = default)
+    public async Task<DriveImport> ImportLinkAsync(string input, Func<CancellationToken, Task> authenticate, CancellationToken ct = default, IProgress<string>? progress = null)
     {
         var link = ParseLink(input);
         async Task<DriveImport> ReadAsync(bool publicAccess)
         {
+            progress?.Report("Opening Drive link…");
             // Listing an inaccessible parent can return an empty list. Check the linked item first.
             using var response = await GetAsync("https://www.googleapis.com/drive/v3/files/" + link.Id + "?supportsAllDrives=true&fields=name,mimeType", ct,
                 link.ResourceKey is null ? null : link.Id + "/" + link.ResourceKey, publicAccess);
@@ -93,7 +94,13 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
             if (link.IsFolder != (mime == "application/vnd.google-apps.folder")) throw new InvalidOperationException("The Drive link does not match the linked item type. Copy its sharing link again.");
             var source = new PhotoSource((publicAccess ? PublicSourcePrefix : "") + Guid.NewGuid().ToString("N"),
                 metadata.RootElement.GetProperty("name").GetString() ?? "Google Drive", input, publicAccess ? "drive-public" : "drive");
-            var photos = new List<Photo>(); await foreach (var photo in ScanAsync(source, ct)) photos.Add(photo);
+            progress?.Report("Loading Drive photographs…");
+            var photos = new List<Photo>(); await foreach (var photo in ScanAsync(source, ct))
+            {
+                photos.Add(photo);
+                if (photos.Count == 1 || photos.Count % 25 == 0) progress?.Report($"Loading Drive photographs… {photos.Count:N0} found");
+            }
+            progress?.Report($"Preparing {photos.Count:N0} Drive photographs…");
             return new(source, photos);
         }
         await LoadPublicConfigurationAsync(ct);
