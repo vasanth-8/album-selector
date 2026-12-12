@@ -49,7 +49,7 @@
           </StackPanel>
          </ScrollViewer>
          <StackPanel Grid.Row="1" Spacing="4" Margin="0,8,0,0">
-          <Button x:Name="SettingsButton" Content="Settings &amp; diagnostics" Click="OpenSettings" Classes="nav" />
+          <Button x:Name="SettingsButton" Content="Settings" Click="OpenSettings" Classes="nav" />
           <Button x:Name="HelpButton" Content="Help &amp; shortcuts" Click="OpenHelp" Classes="nav" />
          </StackPanel>
         </Grid>
@@ -70,6 +70,8 @@
           <ListBox x:Name="Gallery" ItemsSource="{Binding Rows}" Margin="14,0" Background="Transparent" BorderThickness="0" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
             <ListBox.Styles>
               <Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /><Setter Property="FocusAdorner" Value="{x:Null}" /></Style>
+              <Style Selector="ListBoxItem:selected"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
+              <Style Selector="ListBoxItem:pointerover"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
               <Style Selector="ListBoxItem:selected /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
               <Style Selector="ListBoxItem:pointerover /template/ ContentPresenter"><Setter Property="Background" Value="Transparent" /><Setter Property="BorderBrush" Value="Transparent" /></Style>
             </ListBox.Styles>

@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.3 — development desktop patch
+
+- Rename the sidebar entry and window to Settings; show the installed version and keep technical information collapsed and lazily loaded.
+- Mark the current photo with a blue outline and Viewing badge, independent of the gold Keep indicator.
+- Synchronize current-photo state for thumbnail/Keep clicks and keyboard focus; scroll to the current photo on navigation and after returning from preview.
+- Suppress background gallery scrolling while the large preview is active and avoid moving a hovered card during pointer interaction.
+
 ## 0.4.2 — development desktop patch
 
 - Keep gallery rows and surviving thumbnail bitmaps stable during review changes; refresh only filters/sorts affected by the changed field.

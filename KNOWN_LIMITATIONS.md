@@ -1,4 +1,4 @@
-# Known limitations — 0.4.2 development desktop patch
+# Known limitations — 0.4.3 development desktop patch
 
 **The complete production application requested by the user is not finished.** The local workflow is implemented and tested; an engineering installer does not establish full mandatory acceptance. Continue from docs/CONTINUATION.md.
 

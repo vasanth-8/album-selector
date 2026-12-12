@@ -3,10 +3,12 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Data;
 using Avalonia.Input;
+using Avalonia.Interactivity;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
 using Avalonia.VisualTree;
+using System.ComponentModel;
 
 namespace AlbumSelector.App;
 
@@ -19,32 +21,58 @@ public sealed class PhotoTile : UserControl
     private CancellationTokenSource? request;
     private Bitmap? bitmap;
     private MainViewModel? owner;
+    private readonly Border currentFrame;
+    private readonly TextBlock viewing;
+    public bool IsCurrentPhoto { get; private set; }
     public PhotoTile()
     {
         MinWidth = 80; Margin = new Thickness(5); Focusable = true;
         var preview = new Grid(); preview.Children.Add(error); preview.Children.Add(image);
+        viewing = new TextBlock
+        {
+            Text = "Viewing",
+            FontSize = 10,
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.Parse("#215C99")),
+            Padding = new Thickness(5, 2),
+            HorizontalAlignment = HorizontalAlignment.Right,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(6),
+            IsVisible = false
+        };
+        preview.Children.Add(viewing);
         var stack = new StackPanel(); stack.Children.Add(preview); stack.Children.Add(check); stack.Children.Add(name);
         var border = new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = stack };
         border.Bind(Border.BackgroundProperty, this.GetResourceObservable("TileBackground"));
         border.Bind(Border.BorderBrushProperty, new Binding("IsSelected") { Converter = SelectedBrushConverter.Instance });
-        Content = border;
+        currentFrame = new Border { Name = "CurrentPhotoFrame", CornerRadius = new CornerRadius(11), BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = border };
+        Content = currentFrame;
         check.Bind(CheckBox.IsCheckedProperty, new Binding("IsSelected") { Mode = BindingMode.TwoWay });
         name.Bind(TextBlock.TextProperty, new Binding("Name"));
         ToolTip.SetTip(this, "Space to select · Double-click to preview");
-        PointerPressed += (_, e) =>
+        AddHandler(PointerPressedEvent, (_, e) =>
         {
-            if (DataContext is Photo p && this.FindAncestorOfType<MainWindow>() is { } window)
+            if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && DataContext is Photo p && this.FindAncestorOfType<MainWindow>() is { } window)
             {
                 window.ViewModel.Current = p;
-                if (e.ClickCount == 2) window.OpenViewer();
+                bool checkbox = e.Source is Control control && (control is CheckBox || control.FindAncestorOfType<CheckBox>() is not null);
+                if (e.ClickCount == 2 && !checkbox) window.OpenViewer();
             }
-        };
-        DataContextChanged += (_, _) => { if (TopLevel.GetTopLevel(this) is not null) Load(); };
+        }, RoutingStrategies.Tunnel);
+        GotFocus += (_, e) => { if (e.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional && owner is not null && DataContext is Photo photo) owner.Current = photo; };
+        DataContextChanged += (_, _) => { UpdateCurrent(); if (TopLevel.GetTopLevel(this) is not null) Load(); };
     }
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    { base.OnAttachedToVisualTree(e); owner = this.FindAncestorOfType<MainWindow>()?.ViewModel; if (owner is not null) owner.ThumbnailsInvalidated += Load; Load(); }
+    { base.OnAttachedToVisualTree(e); owner = this.FindAncestorOfType<MainWindow>()?.ViewModel; if (owner is not null) { owner.ThumbnailsInvalidated += Load; owner.PropertyChanged += OwnerChanged; } UpdateCurrent(); Load(); }
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    { if (owner is not null) owner.ThumbnailsInvalidated -= Load; owner = null; Release(); base.OnDetachedFromVisualTree(e); }
+    { if (owner is not null) { owner.ThumbnailsInvalidated -= Load; owner.PropertyChanged -= OwnerChanged; } owner = null; Release(); base.OnDetachedFromVisualTree(e); }
+    private void OwnerChanged(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName == nameof(MainViewModel.Current)) UpdateCurrent(); }
+    private void UpdateCurrent()
+    {
+        IsCurrentPhoto = owner?.Current is { } current && ReferenceEquals(DataContext, current);
+        currentFrame.BorderBrush = IsCurrentPhoto ? new SolidColorBrush(Color.Parse("#6AAFFF")) : Brushes.Transparent;
+        viewing.IsVisible = IsCurrentPhoto;
+    }
     private void Release() { request?.Cancel(); request?.Dispose(); request = null; image.Source = null; bitmap?.Dispose(); bitmap = null; }
     private async void Load()
     {

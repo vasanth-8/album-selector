@@ -7,7 +7,7 @@ namespace AlbumSelector.App;
 
 public sealed class HelpWindow : Window
 {
-    public const string DriveHelp = "Google Drive sign-in must be enabled by the provider of your copy of Album Selector. If you see that Google Drive is unavailable, ask whoever supplied or manages the app for a Google Drive-enabled build. This is not a problem with your Google account.\n\nYou do not need to find a documentation file or create developer credentials. Local folders continue to work without Google sign-in or internet access. If your photographs are already on this computer, use Add folder.\n\nWhen Google Drive is available, Album Selector opens your system browser for Google sign-in. Return to the app after signing in. You can disconnect in Settings & diagnostics. Never share your Google password with the app provider.";
+    public const string DriveHelp = "Google Drive sign-in must be enabled by the provider of your copy of Album Selector. If you see that Google Drive is unavailable, ask whoever supplied or manages the app for a Google Drive-enabled build. This is not a problem with your Google account.\n\nYou do not need to find a documentation file or create developer credentials. Local folders continue to work without Google sign-in or internet access. If your photographs are already on this computer, use Add folder.\n\nWhen Google Drive is available, Album Selector opens your system browser for Google sign-in. Return to the app after signing in. You can disconnect in Settings. Never share your Google password with the app provider.";
     public HelpWindow(bool googleDrive = false)
     {
         Title = "Album Selector · Help"; Width = 760; Height = 620; MinWidth = 520; MinHeight = 380; WindowStartupLocation = WindowStartupLocation.CenterOwner;

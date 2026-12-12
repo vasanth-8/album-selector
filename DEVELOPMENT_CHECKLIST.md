@@ -62,3 +62,10 @@ Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LI
 - [x] Route keyboard input before child focus navigation; keep current preview in view.
 - [x] Verify actual mouse/key events, filtered removal/undo, photographic renders and 10,000-record virtualization.
 - [x] Explain the photo selection goal as guidance rather than a cap.
+
+## Desktop 0.4.3
+- [x] Plain Settings name, visible version and lazy collapsed technical details.
+- [x] Individual current-photo highlight distinct from Keep.
+- [x] Mouse, checkbox and keyboard current-state synchronization.
+- [x] Auto-scroll on navigation/preview return with bounded tile realization.
+- [x] Verify light/dark behaviour and retain prior preview/Keep regression coverage.

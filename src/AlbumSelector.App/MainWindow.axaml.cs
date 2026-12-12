@@ -17,6 +17,9 @@ public partial class MainWindow : Window
     public MainViewModel ViewModel { get; }
     private bool closing;
     private ViewerWindow? viewer;
+    private bool currentScrollQueued;
+    private bool focusCurrentPhoto;
+    private Photo? trackedCurrentPhoto;
     public MainWindow()
     {
         ViewModel = new(); DataContext = ViewModel;
@@ -24,6 +27,9 @@ public partial class MainWindow : Window
         Width = Math.Clamp(ViewModel.Preferences.Width, 1040, 2400); Height = Math.Clamp(ViewModel.Preferences.Height, 640, 1600);
         ApplyTheme(ViewModel.Preferences.Theme);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        ViewModel.PropertyChanged += CurrentPhotoChanged;
+        ViewModel.ViewRefreshed += QueueCurrentIntoView;
+        Closed += (_, _) => { ViewModel.PropertyChanged -= CurrentPhotoChanged; ViewModel.ViewRefreshed -= QueueCurrentIntoView; };
         Closing += async (_, e) =>
         {
             if (closing) return;
@@ -38,6 +44,7 @@ public partial class MainWindow : Window
         {
             string? path = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(x => x.EndsWith(".albumproject", StringComparison.OrdinalIgnoreCase));
             if (path is not null) await Guard(() => ViewModel.OpenProjectAsync(path));
+            QueueCurrentIntoView();
             if (Environment.GetCommandLineArgs().Contains("--smoke-test"))
             {
                 await Task.Delay(1500); File.WriteAllText(Path.Combine(AppPaths.Data, "smoke-test.txt"), $"Launched {DateTime.UtcNow:O}"); Close();
@@ -66,6 +73,35 @@ public partial class MainWindow : Window
             }
         };
     }
+    private void CurrentPhotoChanged(object? sender, System.ComponentModel.PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName == nameof(MainViewModel.Current) && !ReferenceEquals(trackedCurrentPhoto, ViewModel.Current))
+        { trackedCurrentPhoto = ViewModel.Current; QueueCurrentIntoView(); }
+    }
+    private void QueueCurrentIntoView()
+    {
+        if (currentScrollQueued || viewer?.IsVisible == true) return;
+        currentScrollQueued = true;
+        Avalonia.Threading.Dispatcher.UIThread.Post(() =>
+        {
+            currentScrollQueued = false;
+            if (!IsVisible || viewer?.IsVisible == true) { focusCurrentPhoto = false; return; }
+            var photo = ViewModel.Current; int index = photo is null ? -1 : ViewModel.Visible.IndexOf(photo);
+            var gallery = this.FindControl<ListBox>("Gallery");
+            int row = index / Math.Clamp(ViewModel.Columns, 2, 6);
+            if (index >= 0 && row < ViewModel.Rows.Count && gallery is not null)
+            {
+                // Do not move a card underneath an in-progress mouse click or double-click.
+                if (!focusCurrentPhoto && gallery.GetVisualDescendants().OfType<PhotoTile>()
+                    .Any(tile => ReferenceEquals(tile.DataContext, photo) && tile.IsPointerOver)) return;
+                gallery.ScrollIntoView(ViewModel.Rows[row]); gallery.UpdateLayout();
+                if (focusCurrentPhoto && IsActive)
+                    gallery.GetVisualDescendants().OfType<PhotoTile>().FirstOrDefault(tile => ReferenceEquals(tile.DataContext, photo))?.Focus();
+            }
+            focusCurrentPhoto = false;
+        }, Avalonia.Threading.DispatcherPriority.Loaded);
+    }
+    private void NavigateGallery(int delta) { focusCurrentPhoto = true; ViewModel.Navigate(delta); QueueCurrentIntoView(); }
     private async Task Guard(Func<Task> action)
     {
         if (ViewModel.Busy) { ViewModel.Status = "Wait for the current task or cancel it first."; return; }
@@ -106,7 +142,7 @@ public partial class MainWindow : Window
     {
         if (ViewModel.Current is null) return;
         if (viewer is not null) { viewer.Activate(); return; }
-        viewer = new(ViewModel); viewer.Closed += (_, _) => viewer = null; viewer.Show(this);
+        viewer = new(ViewModel); viewer.Closed += (_, _) => { viewer = null; focusCurrentPhoto = true; QueueCurrentIntoView(); }; viewer.Show(this);
     }
     private async void ExportSelection(object? sender, RoutedEventArgs e)
     {
@@ -167,7 +203,14 @@ public partial class MainWindow : Window
     });
     private async void OpenSettings(object? sender, RoutedEventArgs e)
     {
-        var window = Dialogs.Create("Settings & diagnostics", 700, 600);
+        var window = Dialogs.Create("Settings", 700, 600);
+        string version = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "";
+        var technical = new Expander { Name = "TechnicalInformation", Header = "Technical information", IsExpanded = false };
+        technical.PropertyChanged += (_, args) =>
+        {
+            if (args.Property == Expander.IsExpandedProperty && technical.IsExpanded && technical.Content is null)
+                technical.Content = new TextBlock { Text = HardwareService.Diagnostics(), TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 11 };
+        };
         var theme = new ComboBox { ItemsSource = new[] { "Dark", "Light", "System" }, SelectedItem = ViewModel.Preferences.Theme };
         theme.SelectionChanged += (_, _) => { if (theme.SelectedItem is string t) { ViewModel.Preferences.Theme = t; ApplyTheme(t); } };
         var workers = new NumericUpDown { Minimum = 1, Maximum = 8, Value = ViewModel.Preferences.Workers };
@@ -225,11 +268,12 @@ public partial class MainWindow : Window
                 Margin = new Thickness(28),
                 Spacing = 12,
                 Children =
-        { new TextBlock { Text = "Appearance", FontSize = 20 }, theme, new TextBlock { Text = "Thumbnail workers (applies on next launch)" }, workers,
+        { new TextBlock { Text = "Settings", FontSize = 24 }, new TextBlock { Text = "Album Selector " + version, FontSize = 12, Opacity = .65 },
+            new TextBlock { Text = "Appearance", FontSize = 20 }, theme, new TextBlock { Text = "Thumbnail workers (applies on next launch)" }, workers,
             new TextBlock { Text = "Photo selection goal" }, target,
             new TextBlock { Text = "A reference count for your album. You can choose more or fewer photos; this does not limit selection or select photos automatically.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 }, clear, disconnect, backup, relocate,
             new TextBlock { Text = "Optional updates · GitHub Releases" }, repository, beta, update, updateStatus, openRelease,
-            new TextBlock { Text = HardwareService.Diagnostics(), TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 11 }, close }
+            technical, close }
             }
         };
         await window.ShowDialog(this);
@@ -256,10 +300,10 @@ public partial class MainWindow : Window
         }
         else switch (e.Key)
             {
-                case Key.Left: ViewModel.Navigate(-1); break;
-                case Key.Right: ViewModel.Navigate(1); break;
-                case Key.Up: ViewModel.Navigate(-ViewModel.Columns); break;
-                case Key.Down: ViewModel.Navigate(ViewModel.Columns); break;
+                case Key.Left: NavigateGallery(-1); break;
+                case Key.Right: NavigateGallery(1); break;
+                case Key.Up: NavigateGallery(-ViewModel.Columns); break;
+                case Key.Down: NavigateGallery(ViewModel.Columns); break;
                 case Key.Space: ViewModel.ToggleCurrent(); break;
                 case Key.Enter: OpenViewer(); break;
                 case Key.F: if (ViewModel.Current is { } f) f.IsFavourite = !f.IsFavourite; break;

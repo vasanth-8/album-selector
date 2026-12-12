@@ -53,3 +53,7 @@ Open Help & shortcuts at the bottom of the sidebar to read Getting started, Goog
 ## Large preview and photo selection goal
 Double-click a thumbnail or choose Open large preview. Previous/Next and Left/Right change photographs; click a bottom filmstrip thumbnail to jump directly. Keep this photograph and Space change the same selection as the gallery. Home/End jump to the first/last visible photo, Fit resets zoom, F11 toggles full screen and Escape closes the viewer. Kept filmstrip photos show a check badge.
 Photo selection goal in Settings is a reference number, such as 100. You can choose more or fewer photos; this does not impose a limit or choose photos automatically.
+
+## Current photograph
+A blue outline and Viewing badge identify the photo shown in the preview. Keep determines whether it belongs in the album and uses a separate gold indicator. Arrow-key navigation scrolls to the current photo; closing the large preview returns to that photo in the gallery.
+Settings now shows the installed version. Optional hardware/runtime details are under the collapsed Technical information section.
