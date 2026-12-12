@@ -1,0 +1,39 @@
+# Development checklist
+
+Mobile/release extension:
+
+- [x] Preserve desktop solution; reuse Core/Services from shared mobile MVVM.
+- [x] Native Android/iOS entry points, adaptive phone/tablet views and theme selection.
+- [x] Bounded stream imports, metadata snapshot conflict preservation and lifecycle cancellation.
+- [x] Android SDK/JDK inspection, actual APK/AAB builds and native library/signing inspection.
+- [x] Central version/build metadata, draft release staging/manifests and GitHub setup documentation.
+- [x] Local Git initialized without remote push or public publication.
+- [x] Android emulator picker import, stable repeated byte imports, human/non-human local inference, keep selection, force-stop/restart recovery; remaining workflows tracked separately.
+- [ ] Complete native mobile OAuth/storage/share adapters and desktop/mobile parity.
+- [ ] Validate iOS on Mac, native Unix packages, signing, physical devices and remote workflows.
+- [ ] Complete all mandatory acceptance before stable publication.
+
+Status is maintained in IMPLEMENTATION_STATUS.md. A release is not complete until all mandatory acceptance criteria have been validated.
+
+- [x] Read full request and inspect empty workspace
+- [x] Verify .NET 10.0.405, templates and hardware
+- [x] Preserve SDK latestPatch policy
+- [x] Implement domain, safe local scanning, SQLite projects and autosave
+- [x] Implement virtualised gallery, preview and selection workflows
+- [x] Implement common categories/search/filters, undo and fixed shortcuts (full scope pending)
+- [x] Implement basic filename/original exports with source protection (full presets pending)
+- [x] Implement duplicate detection
+- [x] Implement initial Google OAuth/folder integration and mock tests (live/full workflows pending)
+- [x] Implement four content-aware modes, scene/subject representations, weighted quality, standalone review, comparison and persistent overrides
+- [x] Pin/verify model licences/checksums; execute small licensed photographic regression set (broad accuracy evaluation pending)
+- [x] Implement/test local-provider validation, timing/selection and CPU recovery; real DirectML execution on development host
+- [x] Run 123 unit/integration/headless UI tests successfully
+- [ ] Inspect running desktop application
+- [x] Record measured synthetic database/model throughput and empty-window resources
+- [x] Publish and smoke test Windows x64
+- [x] Generate Inno installer; test install/startup/uninstall on development host
+- [x] Generate source/portable archives, notices, documentation and verified checksums
+- [ ] Prepare and validate platform packaging/CI
+- [ ] Validate all acceptance criteria; document external blockers
+
+Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LIMITATIONS.md. GPU/NPU, full codecs/Drive/AI evaluation, complete UX breadth, native platform testing and clean-machine acceptance are unfinished. The installed compiler reports non-commercial use only. No public release is claimed.

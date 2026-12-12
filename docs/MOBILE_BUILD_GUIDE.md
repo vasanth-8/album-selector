@@ -1,0 +1,13 @@
+# Mobile builds
+
+Shared projects: Core (domain), Services (SQLite, imaging, local models, exports), Mobile (MVVM workspace and adaptive Avalonia views). Android and iOS provide native entry points. The desktop project and solution remain independently buildable; mobile workloads are not required for desktop development.
+
+`AlbumSelector.Mobile.slnx` includes Android and shared mobile code. iOS is built from its csproj on macOS so ordinary Windows restores do not require Apple workloads.
+
+See ANDROID_SETUP.md for Windows/Linux/macOS Android setup and IOS_SETUP.md for Apple builds. Mobile commands pass `-p:UseDirectML=false`. Do not restore a mobile graph with Windows DirectML enabled. CPU is the enabled mobile inference provider until native acceleration has device evidence.
+
+The picker streams selected files into durable private storage with fixed-size copying and an import size limit. Thumbnails are lazy, virtualized and decoded by one worker. Models load only when analysis needs them; backgrounding cancels analysis and releases previews. Completed partial results are persisted. Android reads battery, charging, thermal and low-memory state before analysis. Continuous thermal monitoring and resumable job scheduling remain incomplete.
+
+Views adapt at 760 logical pixels. Phone navigation provides import, gallery, Best Shots, selected and settings; tablet layout adds a second pane. Double-tap/pinch zoom and swipe navigation have explicit controls as alternatives. Automated layout checks are headless; consult the compatibility report for actual emulator evidence.
+
+Mobile OAuth, native Photos-library originals/bookmarks, native share sheets, complete group editing and automatic project sync remain development blockers. A compiled project alone does not establish platform feature parity.

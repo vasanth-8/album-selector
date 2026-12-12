@@ -1,0 +1,9 @@
+# Dependency decisions
+
+Stable versions are centrally pinned in Directory.Packages.props with exact transitive lock graphs. Avalonia 12.2.1 supplies native UI; CommunityToolkit.Mvvm supplies observable properties/commands. Microsoft.Data.Sqlite 10.0.12 supplies durability/backup without an ORM. MetadataExtractor reads EXIF without rewriting. SkiaSharp 3.119.1 handles imaging/PDF; Open XML SDK 3.3.0 writes XLSX without Office. ONNX Runtime 1.24.1 uses DirectML plus CPU on Windows, or the CPU package for other/native CPU-only builds. The packages are mutually exclusive, avoiding competing ONNX native libraries. Direct REST/PKCE avoids a Google SDK/browser engine. xUnit v3 matches Avalonia's headless adapter.
+
+The NuGet vulnerability command was executed against all restored direct/transitive solution dependencies and returned no vulnerability entries. This is a point-in-time advisory check, not a security guarantee. Re-run dotnet list AlbumSelector.sln package --vulnerable --include-transitive before release. Licence metadata and available bundled texts from all restored packages are collected into THIRD_PARTY_LICENSES.txt. It includes test dependencies as well as runtime dependencies.
+
+Native codec breadth is not implied by extension scanning; HEIC/HEIF/AVIF/TIFF review remains unfinished. Windows DirectML is bundled as one broadly compatible local acceleration path, tested with each model before selection; other vendor runtimes are not indiscriminately bundled. Sessions load lazily and release after analysis. The added NanoDet/MobileNet weights total about 18 MB before compression, with separate pinned licences/hashes.
+
+Reproducibility covers pinned SDK/dependency/model inputs and deterministic managed compilation. Byte-identical installers/ZIPs are not guaranteed: timestamps, native runtime inputs, host tooling and signing affect final package bytes. Use recorded checksums to verify the exact generated artifacts.

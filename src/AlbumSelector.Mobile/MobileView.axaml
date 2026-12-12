@@ -1,0 +1,50 @@
+<UserControl xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+ xmlns:m="using:AlbumSelector.Mobile" xmlns:c="using:AlbumSelector.Core" x:Class="AlbumSelector.Mobile.MobileView" x:DataType="m:MobileWorkspace">
+ <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="12">
+  <Grid ColumnDefinitions="*,Auto">
+   <StackPanel><TextBlock Text="Album Selector" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding Counts}" Opacity="0.7" FontSize="11"/></StackPanel>
+   <Button Grid.Column="1" Content="Import photos" Click="ImportClick" MinHeight="48"/>
+  </Grid>
+  <TextBox Grid.Row="1" Text="{Binding Search}" PlaceholderText="Search filenames or categories" Margin="0,12" MinHeight="48"/>
+  <Grid Grid.Row="2" x:Name="ContentGrid" ColumnDefinitions="*" RowDefinitions="*,Auto">
+   <ListBox x:Name="Gallery" ItemsSource="{Binding Visible}" SelectedItem="{Binding Current}" MinHeight="60">
+    <ListBox.ItemTemplate><DataTemplate x:DataType="c:Photo">
+     <Grid ColumnDefinitions="96,*,Auto" Margin="0,5">
+      <m:MobileTile Width="88" Height="80"/>
+      <StackPanel Grid.Column="1" Margin="8,0"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
+       <TextBlock Text="{Binding Category}" Opacity="0.7"/><TextBlock Text="{Binding Quality, StringFormat='Quality: {0:0.0}/100'}"/>
+       <TextBlock Text="{Binding AnalysisReason}" TextWrapping="Wrap" MaxHeight="40" FontSize="11"/>
+      </StackPanel>
+      <CheckBox Grid.Column="2" IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="Keep" MinHeight="48"/>
+     </Grid>
+    </DataTemplate></ListBox.ItemTemplate>
+   </ListBox>
+   <ScrollViewer x:Name="Details" IsVisible="{Binding HasCurrent}" Grid.Row="1" MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
+    <StackPanel Spacing="8" Margin="8">
+     <Grid ColumnDefinitions="*,*"><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxHeight="230">
+      <LayoutTransformControl><LayoutTransformControl.LayoutTransform><ScaleTransform ScaleX="{Binding #Zoom.Value}" ScaleY="{Binding #Zoom.Value}"/></LayoutTransformControl.LayoutTransform>
+       <Image x:Name="MainPreview" Source="{Binding Preview}" MaxHeight="190" Stretch="Uniform"/>
+      </LayoutTransformControl>
+     </ScrollViewer>
+      <Image Grid.Column="1" Source="{Binding Comparison}" MaxHeight="190" Stretch="Uniform"/></Grid>
+     <Slider x:Name="Zoom" Minimum="1" Maximum="5" Value="1" AutomationProperties.Name="Preview zoom"/>
+     <WrapPanel><Button Content="Compare with next photo" Click="CompareClick" MinHeight="48"/>
+      <Button Content="Recommend manually" Click="RecommendClick" MinHeight="48"/>
+      <Button Content="Keep / unkeep" Click="KeepClick" MinHeight="48"/></WrapPanel>
+     <TextBox Text="{Binding Current.Category}" PlaceholderText="Category" MinHeight="48"/>
+     <TextBox Text="{Binding Current.Tags}" PlaceholderText="Tags" MinHeight="48"/>
+     <NumericUpDown Value="{Binding Current.Rating}" Minimum="0" Maximum="5" Increment="1" FormatString="0"/>
+     <TextBlock Text="{Binding Current.AnalysisReason}" TextWrapping="Wrap"/>
+    </StackPanel>
+   </ScrollViewer>
+  </Grid>
+  <TextBlock Grid.Row="3" Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8" MaxHeight="50" FontSize="12"/>
+  <UniformGrid Grid.Row="4" Rows="1" Columns="5">
+   <Button Content="Sources" Click="ImportClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
+   <Button Content="Gallery" Click="GalleryClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
+   <Button Content="Best Shots" Click="AnalyseClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
+   <Button Content="Selected" Click="SelectedClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
+   <Button Content="More" Click="MoreClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
+  </UniformGrid>
+ </Grid>
+</UserControl>

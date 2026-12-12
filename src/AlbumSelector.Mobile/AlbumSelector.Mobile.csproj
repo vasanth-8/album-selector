@@ -1,0 +1,11 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup><AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault></PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AlbumSelector.Services/AlbumSelector.Services.csproj" />
+    <PackageReference Include="Avalonia" />
+    <PackageReference Include="Avalonia.Themes.Fluent" />
+    <PackageReference Include="Avalonia.Fonts.Inter" />
+    <AvaloniaResource Include="../../models/*.onnx" Link="models/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../../models/imagenet-labels.txt" Link="models/imagenet-labels.txt" />
+  </ItemGroup>
+</Project>

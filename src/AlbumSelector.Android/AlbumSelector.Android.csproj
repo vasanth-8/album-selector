@@ -1,0 +1,20 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <TargetFramework>net10.0-android</TargetFramework>
+    <OutputType>Exe</OutputType>
+    <SupportedOSPlatformVersion>31</SupportedOSPlatformVersion>
+    <ApplicationId>com.albumselector.app</ApplicationId>
+    <ApplicationTitle>Album Selector</ApplicationTitle>
+    <AndroidPackageFormats>apk;aab</AndroidPackageFormats>
+    <AndroidEnableProfiledAot>false</AndroidEnableProfiledAot>
+    <PublishTrimmed>false</PublishTrimmed>
+    <RunAOTCompilation>false</RunAOTCompilation>
+    <!-- Avalonia generic Application JNI registration fails with this SDK's marshal-method rewriting. -->
+    <AndroidEnableMarshalMethods>false</AndroidEnableMarshalMethods>
+    <RuntimeIdentifiers Condition="'$(RuntimeIdentifier)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
+  </PropertyGroup>
+  <ItemGroup>
+    <ProjectReference Include="../AlbumSelector.Mobile/AlbumSelector.Mobile.csproj" />
+    <PackageReference Include="Avalonia.Android" />
+  </ItemGroup>
+</Project>

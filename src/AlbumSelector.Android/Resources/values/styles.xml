@@ -1,0 +1,7 @@
+<resources>
+  <style name="AlbumTheme" parent="Theme.AppCompat.DayNight.NoActionBar">
+    <item name="android:windowLightStatusBar">true</item>
+    <item name="android:windowActionModeOverlay">true</item>
+    <item name="android:colorAccent">#9C6B2C</item>
+  </style>
+</resources>

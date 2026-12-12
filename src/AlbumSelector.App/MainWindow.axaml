@@ -1,0 +1,119 @@
+<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:AlbumSelector.App" xmlns:core="using:AlbumSelector.Core"
+        x:Class="AlbumSelector.App.MainWindow" x:DataType="local:MainViewModel"
+        Title="Album Selector" Width="1440" Height="900" MinWidth="1040" MinHeight="640"
+        Background="{DynamicResource ShellBackground}">
+  <Grid RowDefinitions="72,*,42">
+    <Border Grid.Row="0" Background="{DynamicResource PanelBackground}" BorderBrush="#303945" BorderThickness="0,0,0,1" Padding="24,14">
+      <Grid ColumnDefinitions="220,*,Auto">
+        <StackPanel Orientation="Horizontal" Spacing="12" VerticalAlignment="Center">
+          <Border Background="#DBB681" Width="34" Height="34" CornerRadius="9"><TextBlock Text="A" FontSize="22" FontWeight="Bold" Foreground="#201A13" HorizontalAlignment="Center" VerticalAlignment="Center" /></Border>
+          <StackPanel><TextBlock Text="Album Selector" FontSize="16" FontWeight="SemiBold" /><TextBlock Text="MAKE ROOM FOR THE MOMENTS" FontSize="8" LetterSpacing="1.1" Classes="muted" /></StackPanel>
+        </StackPanel>
+        <StackPanel Grid.Column="1" VerticalAlignment="Center" Margin="20,0"><TextBlock Text="{Binding ProjectTitle}" FontWeight="SemiBold" /><TextBlock Text="{Binding SaveStatus}" FontSize="11" Classes="muted" /></StackPanel>
+        <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
+          <Button Content="New" Click="NewProject" ToolTip.Tip="New project · Ctrl+N" />
+          <Button Content="Open" Click="OpenProject" ToolTip.Tip="Open project · Ctrl+O" />
+          <Button Content="Add folder" Click="AddFolder" />
+          <Button Content="Export selection" Classes="accent" Click="ExportSelection" />
+        </StackPanel>
+      </Grid>
+    </Border>
+    <Grid Grid.Row="1" ColumnDefinitions="205,4,*,4,280">
+      <Border Padding="12,20,12,12" Background="{DynamicResource PanelBackground}" BorderBrush="#303945" BorderThickness="0,0,1,0">
+        <DockPanel LastChildFill="True">
+          <StackPanel DockPanel.Dock="Top" Spacing="3">
+            <TextBlock Text="LIBRARY" Classes="label" Margin="14,0,0,10" />
+            <Button Content="▦   All photographs" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="All photos" Click="ClearFolderFilter" />
+            <Button Content="✓   Selected photos" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="Selected" />
+            <Button Content="♡   Favourites" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="Favourites" />
+            <Button Content="×   Rejected" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="Rejected" />
+            <TextBlock Text="TOOLS" Classes="label" Margin="14,20,0,8" />
+            <Button Content="▧   Duplicate Finder" Classes="nav" Command="{Binding FindDuplicatesCommand}" />
+            <Button Content="✧   Best Shot Finder" Classes="nav" Click="BestShots" />
+            <Button Content="☁   Google Drive" Classes="nav" Click="ConnectDrive" />
+            <TextBlock Text="SOURCES &amp; FOLDERS" Classes="label" Margin="14,20,0,8" />
+          </StackPanel>
+          <StackPanel DockPanel.Dock="Bottom" Spacing="4">
+            <TextBlock Text="CATEGORIES" Classes="label" Margin="14,16,0,4" />
+            <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding CurrentCategory}" HorizontalAlignment="Stretch" PlaceholderText="Filter by category" />
+            <TextBox Text="{Binding CategoryInput}" PlaceholderText="New category name" />
+            <Button Content="Assign to selected" Command="{Binding ApplyCategoryCommand}" HorizontalAlignment="Stretch" />
+            <Button Content="Settings &amp; diagnostics" Click="OpenSettings" Classes="nav" Margin="0,12,0,0" />
+            <Button Content="Help &amp; shortcuts" Click="OpenHelp" Classes="nav" />
+          </StackPanel>
+          <ListBox ItemsSource="{Binding Folders}" SelectedItem="{Binding CurrentFolder}" Background="Transparent" BorderThickness="0" FontSize="11" />
+        </DockPanel>
+      </Border>
+      <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
+      <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto">
+        <StackPanel Margin="24,22,24,14" Spacing="5">
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding ViewTitle}" FontSize="27" FontWeight="SemiBold" /><Button Grid.Column="1" Content="Refresh" Click="RefreshSources" ToolTip.Tip="Rescan local sources · F5" /></Grid>
+          <TextBlock Text="The photographs worth keeping, all in one place." Classes="muted" FontSize="12" />
+        </StackPanel>
+        <Grid Grid.Row="1" Margin="24,0,24,12" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+          <TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="Search filenames, folders, categories or tags" />
+          <ComboBox Grid.Column="1" ItemsSource="{Binding Filters}" SelectionChanged="FilterChanged" SelectedIndex="0" />
+          <ComboBox Grid.Column="2" ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" />
+          <ToggleButton Grid.Column="3" Content="↓" IsChecked="{Binding Descending}" ToolTip.Tip="Reverse sort" />
+        </Grid>
+        <Grid Grid.Row="2">
+          <ListBox x:Name="Gallery" ItemsSource="{Binding Rows}" Margin="14,0" Background="Transparent" BorderThickness="0" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
+            <ListBox.Styles><Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /><Setter Property="Padding" Value="0" /></Style></ListBox.Styles>
+            <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel /></ItemsPanelTemplate></ListBox.ItemsPanel>
+            <ListBox.ItemTemplate><DataTemplate x:DataType="local:PhotoRow"><ItemsControl ItemsSource="{Binding Photos}">
+              <ItemsControl.ItemsPanel><ItemsPanelTemplate><UniformGrid Rows="1" /></ItemsPanelTemplate></ItemsControl.ItemsPanel>
+              <ItemsControl.ItemTemplate><DataTemplate x:DataType="core:Photo"><local:PhotoTile /></DataTemplate></ItemsControl.ItemTemplate>
+            </ItemsControl></DataTemplate></ListBox.ItemTemplate>
+          </ListBox>
+          <StackPanel IsVisible="{Binding IsEmpty}" HorizontalAlignment="Center" VerticalAlignment="Center" Spacing="15" MaxWidth="430">
+            <TextBlock Text="A collection of possibilities." FontSize="25" HorizontalAlignment="Center" />
+            <TextBlock Text="Add a folder, choose your favourites, and prepare a selection for your next album. Your originals stay exactly where they are." TextWrapping="Wrap" TextAlignment="Center" Classes="muted" LineHeight="23" />
+            <Button Content="Browse a local folder" Click="AddFolder" Classes="accent" HorizontalAlignment="Center" />
+            <Button Content="Recent projects" Click="RecentProjects" HorizontalAlignment="Center" />
+          </StackPanel>
+        </Grid>
+        <Border Grid.Row="3" Padding="20,9" BorderBrush="#303945" BorderThickness="0,1,0,0">
+          <Grid ColumnDefinitions="Auto,Auto,Auto,*,Auto" ColumnSpacing="8">
+            <Button Content="Select visible" Command="{Binding SelectVisibleCommand}" FontSize="11" />
+            <Button Grid.Column="1" Content="Clear visible" Command="{Binding DeselectVisibleCommand}" FontSize="11" />
+            <Button Grid.Column="2" Content="Invert" Command="{Binding InvertVisibleCommand}" FontSize="11" />
+            <StackPanel Grid.Column="4" Orientation="Horizontal" Spacing="5"><Button Content="−" Click="SmallerTiles" ToolTip.Tip="Smaller thumbnails" /><Button Content="+" Click="LargerTiles" ToolTip.Tip="Larger thumbnails" /></StackPanel>
+          </Grid>
+        </Border>
+      </Grid>
+      <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
+      <Border Grid.Column="4" Background="{DynamicResource PanelBackground}" BorderBrush="#303945" BorderThickness="1,0,0,0" Padding="18,22">
+        <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="12">
+          <TextBlock Text="PHOTO DETAILS" Classes="label" />
+          <Border Background="#10151D" CornerRadius="8" MinHeight="190"><Image Source="{Binding Preview}" MaxHeight="260" Stretch="Uniform" DoubleTapped="PreviewDoubleTapped" /></Border>
+          <TextBlock Text="{Binding Current.Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
+          <TextBlock Text="{Binding PreviewStatus}" FontSize="11" TextWrapping="Wrap" Classes="muted" />
+          <CheckBox Content="Selected for the album" IsChecked="{Binding Current.IsSelected}" />
+          <CheckBox Content="Favourite" IsChecked="{Binding Current.IsFavourite}" />
+          <CheckBox Content="Rejected" IsChecked="{Binding Current.IsRejected}" />
+          <Button Content="Open large preview" Click="ShowViewer" HorizontalAlignment="Stretch" />
+          <TextBlock Text="ORGANISE" Classes="label" Margin="0,10,0,0" />
+          <TextBlock Text="Rating · 0–5" Classes="muted" FontSize="11" />
+          <NumericUpDown Value="{Binding Current.Rating}" Minimum="0" Maximum="5" Increment="1" FormatString="0" />
+          <TextBox Text="{Binding Current.Category}" PlaceholderText="Category" ToolTip.Tip="Manual category for this photograph" />
+          <TextBox Text="{Binding Current.Tags}" PlaceholderText="Tags, separated by commas" />
+          <TextBox Text="{Binding Current.Colour}" PlaceholderText="Colour label" />
+          <TextBlock Text="SOURCE" Classes="label" Margin="0,10,0,0" />
+          <TextBlock Text="{Binding Current.RelativePath}" TextWrapping="Wrap" FontSize="11" Classes="muted" />
+          <TextBlock Text="{Binding Current.Camera}" TextWrapping="Wrap" FontSize="11" Classes="muted" />
+          <TextBlock Text="{Binding Current.CaptureUtc}" TextWrapping="Wrap" FontSize="11" Classes="muted" />
+          <TextBlock Text="{Binding Current.AnalysisReason}" TextWrapping="Wrap" FontSize="11" Classes="muted" />
+        </StackPanel></ScrollViewer>
+      </Border>
+    </Grid>
+    <Border Grid.Row="2" BorderBrush="#303945" BorderThickness="0,1,0,0" Padding="18,8">
+      <Grid ColumnDefinitions="Auto,Auto,*,Auto" ColumnSpacing="18">
+        <TextBlock Text="{Binding Counts}" FontSize="11" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="1" Text="{Binding SelectionSummary}" FontSize="11" Foreground="#DBB681" VerticalAlignment="Center" />
+        <TextBlock Grid.Column="2" Text="{Binding Status}" FontSize="11" Classes="muted" TextTrimming="CharacterEllipsis" VerticalAlignment="Center" />
+        <Button Grid.Column="3" Content="Cancel task" Command="{Binding CancelCommand}" IsVisible="{Binding Busy}" FontSize="10" Padding="8,2" />
+      </Grid>
+    </Border>
+  </Grid>
+</Window>

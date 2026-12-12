@@ -1,0 +1,17 @@
+<Project>
+  <Import Project="Version.props" />
+  <PropertyGroup>
+    <TargetFramework>net10.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>enable</ImplicitUsings>
+    <LangVersion>latest</LangVersion>
+    <Deterministic>true</Deterministic>
+    <RestorePackagesWithLockFile>true</RestorePackagesWithLockFile>
+    <UseDirectML Condition="'$(UseDirectML)' == '' and '$(OS)' == 'Windows_NT' and ('$(RuntimeIdentifier)' == '' or '$(RuntimeIdentifier)' == 'win-x64' or '$(RuntimeIdentifier)' == 'win-arm64')">true</UseDirectML>
+    <UseDirectML Condition="'$(UseDirectML)' == ''">false</UseDirectML>
+    <NuGetLockFilePath Condition="'$(RuntimeIdentifier)' != ''">$(MSBuildProjectDirectory)/packages.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
+    <NuGetLockFilePath Condition="'$(UseDirectML)' == 'true'">$(MSBuildProjectDirectory)/packages.directml.lock.json</NuGetLockFilePath>
+    <NuGetLockFilePath Condition="'$(UseDirectML)' == 'true' and '$(RuntimeIdentifier)' != ''">$(MSBuildProjectDirectory)/packages.directml.$(RuntimeIdentifier).lock.json</NuGetLockFilePath>
+    <AnalysisLevel>latest</AnalysisLevel>
+  </PropertyGroup>
+</Project>

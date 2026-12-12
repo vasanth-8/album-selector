@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=Album Selector
+Comment=Review and select photographs for your album
+Exec=/opt/album-selector/AlbumSelector %f
+Icon=album-selector
+Terminal=false
+Categories=Graphics;Photography;
+MimeType=application/x-albumproject;

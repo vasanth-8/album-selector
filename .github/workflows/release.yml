@@ -1,0 +1,165 @@
+name: Draft release
+on:
+  push:
+    tags: ['v*']
+  workflow_dispatch:
+    inputs:
+      version:
+        description: Exact version in version.json (without v)
+        required: true
+        type: string
+permissions:
+  contents: read
+concurrency:
+  group: draft-release-${{ github.ref }}
+  cancel-in-progress: false
+jobs:
+  validate:
+    runs-on: ubuntu-24.04
+    outputs:
+      version: ${{ steps.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - id: version
+        shell: pwsh
+        env:
+          REQUESTED_VERSION: ${{ inputs.version }}
+          REF_NAME: ${{ github.ref_name }}
+          EVENT_NAME: ${{ github.event_name }}
+        run: |
+          ./set_version.ps1 -Check
+          $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
+          if ($env:EVENT_NAME -eq 'push' -and $env:REF_NAME -ne "v$version") { throw 'Tag does not match authoritative version.' }
+          if ($env:EVENT_NAME -eq 'workflow_dispatch' -and $env:REQUESTED_VERSION -ne $version) { throw 'Requested version mismatch.' }
+          "version=$version" >> $env:GITHUB_OUTPUT
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
+      - run: dotnet test AlbumSelector.sln -c Release --logger trx --results-directory artifacts/test-results
+      - run: dotnet format whitespace AlbumSelector.sln --verify-no-changes --no-restore
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-tests
+          path: artifacts/test-results
+  desktop:
+    needs: validate
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - {os: windows-2022, rid: win-x64}
+          - {os: macos-15, rid: osx-arm64}
+          - {os: macos-15-intel, rid: osx-x64}
+          - {os: ubuntu-24.04, rid: linux-x64}
+          - {os: ubuntu-24.04-arm, rid: linux-arm64}
+    runs-on: ${{ matrix.os }}
+    env:
+      RUNTIME: ${{ matrix.rid }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libfontconfig1 libfreetype6 libx11-6 libice6 libsm6
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- assets .
+      - if: runner.os == 'Windows'
+        run: choco install innosetup --yes --no-progress
+      - if: runner.os == 'Windows'
+        shell: pwsh
+        run: ./release_all.ps1 -SkipAndroid
+      - if: runner.os != 'Windows'
+        run: bash release.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-${{ matrix.rid }}
+          path: |
+            release/v*/*
+            release/*.dmg
+            release/*.deb
+            release/*.tar.gz
+          if-no-files-found: error
+  android:
+    needs: validate
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: dotnet workload restore src/AlbumSelector.Android/AlbumSelector.Android.csproj
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
+      - shell: pwsh
+        run: |
+          ./build_android.ps1 -Configuration Release -Architecture arm64
+          ./build_android.ps1 -Configuration Release -Architecture universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: packages-android-development
+          path: artifacts/android
+  ios-simulator:
+    needs: validate
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: bash setup_ios.sh
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
+      - run: bash build_ios.sh
+      - name: Simulator startup
+        shell: pwsh
+        run: |
+          $devices = (xcrun simctl list devices available -j | ConvertFrom-Json).devices.PSObject.Properties.Value | ForEach-Object { $_ }
+          $device = $devices | Where-Object { $_.name -like 'iPhone*' -and $_.isAvailable } | Select-Object -First 1
+          if (!$device) { throw 'No available iPhone simulator.' }
+          xcrun simctl boot $device.udid
+          xcrun simctl bootstatus $device.udid -b
+          $app = Get-ChildItem src/AlbumSelector.iOS/bin/Debug -Directory -Recurse -Filter '*.app' | Select-Object -First 1
+          if (!$app) { throw 'Simulator app missing.' }
+          xcrun simctl install $device.udid $app.FullName
+          if ($LASTEXITCODE -ne 0) { throw 'Simulator install failed.' }
+          xcrun simctl launch $device.udid com.albumselector.app
+          if ($LASTEXITCODE -ne 0) { throw 'Simulator launch failed.' }
+          xcrun simctl io $device.udid screenshot artifacts/ios/SIMULATOR.png
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-development
+          path: artifacts/ios
+  aggregate:
+    needs: [validate, desktop, android, ios-simulator]
+    runs-on: ubuntu-24.04
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: packages-*
+          path: artifacts/collected
+      - name: Collect actual packages and checksums
+        shell: pwsh
+        env:
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          New-Item -ItemType Directory release-assets | Out-Null
+          Get-ChildItem artifacts/collected -Recurse -File | Where-Object { $_.Name -like "AlbumSelector-*-v$env:VERSION*" } | Copy-Item -Destination release-assets
+          foreach ($platform in @('Windows','macOS','Linux','Android','Source')) {
+            if (!(Get-ChildItem release-assets -Filter "AlbumSelector-$platform-*-v$env:VERSION*" ) -and $platform -ne 'Source') { throw "Missing mandatory package: $platform" }
+          }
+          if (!(Test-Path "release-assets/AlbumSelector-Source-v$env:VERSION.zip")) { throw 'Missing source archive.' }
+          Copy-Item docs/RELEASE_NOTES.md,docs/PLATFORM_COMPATIBILITY.md,KNOWN_LIMITATIONS.md,PRIVACY.md,SECURITY.md release-assets
+          ./scripts/release/New-ReleaseManifest.ps1 -Directory release-assets
+      - name: Create draft only
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ needs.validate.outputs.version }}
+        run: |
+          gh release create "v$VERSION" --verify-tag --draft --title "Album Selector $VERSION — development" --notes-file release-assets/RELEASE_NOTES.md release-assets/*

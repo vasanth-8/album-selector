@@ -1,0 +1,9 @@
+Package: album-selector
+Version: 0.0.0
+Architecture: amd64
+Maintainer: Album Selector contributors
+Depends: libc6 (>= 2.35), libfontconfig1, libfreetype6, libx11-6, libice6, libsm6
+Section: graphics
+Priority: optional
+Description: Local-first photo selection and album preparation
+ Avalonia desktop application with SQLite projects and original-photo export.

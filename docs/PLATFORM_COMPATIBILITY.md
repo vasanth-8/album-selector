@@ -1,0 +1,18 @@
+# Platform compatibility — 0.3.0 development
+
+This matrix describes this repository's evidence, not all platforms supported by Avalonia. Update it only with executed results.
+
+| Target | Source/build setup | Actual validation | Distribution |
+|---|---|---|---|
+| Windows x64 | Existing desktop application | Full regression suite, native CPU/DirectML, packaged startup and development-host installer checks | Unsigned EXE/portable ZIP; no public release |
+| Windows ARM64 | Self-contained publish path | No ARM64 host validation | Installer validation incomplete |
+| macOS ARM64 / Intel | Desktop publish, app bundle, DMG, signing helper and native CI jobs | No local Mac or executed remote workflow | Unsigned until distributor signs/notarizes |
+| Linux x64 / ARM64 | Publish, tar, DEB; optional AppImage/RPM tools | No native local host validation | System dependency and installation tests pending |
+| Android ARM64 | .NET 10 Android, API 36 target; API 31 minimum; ARM64 APK/AAB build | Build and archive inspection; no physical device | Development key APK; unsigned AAB is not Play-ready |
+| Android x64 | API 36 emulator using WHPX | Actual system-picker imports, repeated byte identity, CPU ONNX analysis, keep selection, force-stop and restart recovery passed; see ANDROID_TEST_REPORT.md | Universal development APK includes x64 and ARM64 |
+| iOS / iPadOS ARM64 | Avalonia entry point and shared UI, minimum iOS 18 | Requires compatible macOS/Xcode/workload and Apple signing | No installable IPA produced here |
+| iOS simulator | Build script and macOS CI job | Not executed on this Windows host | Simulator output cannot install on physical devices |
+
+Minimums are packaging policies derived from the dependency support range; only the development Windows host and documented emulator were exercised. Android ARM32 is excluded to avoid shipping an unvalidated native dependency set.
+
+Upstream references checked 2026-12-12: [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms), [.NET Android dependencies](https://learn.microsoft.com/en-us/dotnet/android/getting-started/installation/dependencies), [GitHub runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Mobile API and store requirements must be checked again before distribution.

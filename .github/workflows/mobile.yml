@@ -1,0 +1,45 @@
+name: Mobile validation
+on:
+  workflow_dispatch:
+  pull_request:
+    paths: ['src/**', 'tests/**', 'Directory.*', 'Version.props', 'version.json', '.github/workflows/mobile.yml']
+  push:
+    branches: [main]
+permissions:
+  contents: read
+jobs:
+  android:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '21'
+      - run: dotnet workload restore src/AlbumSelector.Android/AlbumSelector.Android.csproj
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
+      - name: Build Android development distribution
+        shell: pwsh
+        run: ./build_android.ps1 -Configuration Release -Architecture universal
+      - uses: actions/upload-artifact@v4
+        with:
+          name: android-development
+          path: artifacts/android
+  ios-simulator:
+    runs-on: macos-26
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          global-json-file: global.json
+      - run: xcodebuild -version
+      - run: bash setup_ios.sh
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
+      - run: bash build_ios.sh
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ios-simulator-development
+          path: artifacts/ios
