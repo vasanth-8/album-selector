@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.1 — development desktop patch
+
+- Keep Settings and Help inside the sidebar at smaller window sizes; scroll navigation/categories and constrain splitters.
+- Give status messages a separate footer row so long errors cannot overlap counts or sidebar controls.
+- Replace the missing Google Drive setup file error with a readable in-app explanation, local-folder action and built-in help topics.
+- Validate incomplete or malformed provider configuration before starting authentication. Google sign-in still requires app-provider configuration.
+
 ## 0.4.0 — development
 
 - Plan original-photo exports before copying; detect selected and existing-destination conflicts and reserve all proposed names.

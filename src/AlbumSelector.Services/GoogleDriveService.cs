@@ -69,11 +69,23 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         .ToDictionary(g => g.Key, g => g.First().Length > 1 ? Uri.UnescapeDataString(g.First()[1].Replace('+', ' ')) : "", StringComparer.OrdinalIgnoreCase);
     private static string B64(byte[] bytes) => Convert.ToBase64String(bytes).TrimEnd('=').Replace('+', '-').Replace('/', '_');
 
+    public static async Task<OAuthConfig> ReadConfigurationAsync(string configurationFile, CancellationToken ct = default)
+    {
+        const string message = "Google Drive is not configured in this copy of Album Selector. Ask your app provider for a Google Drive-enabled build. You can continue using local folders.";
+        if (!File.Exists(configurationFile)) throw new InvalidOperationException(message);
+        try
+        {
+            var settings = JsonSerializer.Deserialize<OAuthConfig>(await File.ReadAllTextAsync(configurationFile, ct), new JsonSerializerOptions { PropertyNameCaseInsensitive = true });
+            if (string.IsNullOrWhiteSpace(settings?.ClientId)) throw new InvalidOperationException(message);
+            return settings;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException)
+        { throw new InvalidOperationException(message, e); }
+    }
+
     public async Task ConnectAsync(string configurationFile, CancellationToken ct)
     {
-        if (!File.Exists(configurationFile)) throw new InvalidOperationException("Google Drive is not configured by the distributor. Local features remain available. See GOOGLE_OAUTH_SETUP.md.");
-        config = JsonSerializer.Deserialize<OAuthConfig>(await File.ReadAllTextAsync(configurationFile, ct), new JsonSerializerOptions { PropertyNameCaseInsensitive = true })
-            ?? throw new InvalidOperationException("Invalid distributor OAuth configuration.");
+        config = await ReadConfigurationAsync(configurationFile, ct);
         var stored = await credentials.ReadAsync();
         if (stored is not null)
         {

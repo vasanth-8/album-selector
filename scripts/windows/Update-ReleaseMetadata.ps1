@@ -27,7 +27,8 @@ if (!$SkipArchive) {
 Get-ChildItem -LiteralPath (Join-Path $projectRoot 'docs') -File | Copy-Item -Destination $releaseRoot -Force
 foreach ($name in @('KNOWN_LIMITATIONS.md','IMPLEMENTATION_STATUS.md','DEVELOPMENT_CHECKLIST.md')) { Copy-Item -LiteralPath (Join-Path $projectRoot $name) -Destination $releaseRoot -Force }
 if (Test-Path -LiteralPath (Join-Path $artifactRoot 'SOURCE_ARCHIVE_REPORT.txt')) { Copy-Item -LiteralPath (Join-Path $artifactRoot 'SOURCE_ARCHIVE_REPORT.txt') -Destination $releaseRoot -Force }
-if (Test-Path -LiteralPath (Join-Path $artifactRoot 'INSTALL_REPORT.txt')) {
+if ((Test-Path -LiteralPath (Join-Path $artifactRoot 'INSTALL_REPORT.txt')) -and
+    ((Get-Content -LiteralPath (Join-Path $artifactRoot 'INSTALL_REPORT.txt') -Raw) -match '(?m)^Installer executed successfully on development host\.')) {
     $buildReport = Join-Path $releaseRoot 'BUILD_REPORT.txt'
     $text = Get-Content -LiteralPath $buildReport -Raw
     if ($text -notmatch 'Development-host installation/startup/uninstall: passed') { Add-Content -LiteralPath $buildReport -Value 'Development-host installation/startup/uninstall: passed' }

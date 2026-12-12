@@ -1,4 +1,4 @@
-# Known limitations — 0.4.0 development build
+# Known limitations — 0.4.1 development desktop patch
 
 **The complete production application requested by the user is not finished.** The local workflow is implemented and tested; an engineering installer does not establish full mandatory acceptance. Continue from docs/CONTINUATION.md.
 
@@ -44,3 +44,5 @@ The earlier desktop limitations above still apply.
 
 ## Batch exports (0.4.0)
 Native desktop folder copies and native mobile ZIPs use shared planned conflict handling. Browser/PWA UI and browser filesystem adapters are absent. Existing mobile provider folders cannot be enumerated or overwritten through this ZIP-only adapter. Native Linux/macOS/iOS filesystem and physical-device checks remain pending. Hostile concurrent filesystem mutation is not a security boundary. See docs/BATCH_COPY_CONFLICTS.md.
+
+The 0.4.1 desktop patch explains unavailable Google Drive access inside the app and provides built-in help. This does not supply a distributor OAuth client or establish live Google approval/authentication. Mobile packages remain at the separately tested 0.4.0 milestone.

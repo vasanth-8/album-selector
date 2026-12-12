@@ -19,3 +19,5 @@ Next mobile work: complete native storage/Photos/SAF folder adapters, OAuth redi
 Commands: setup.bat, test.bat, release.bat, verify_release.bat. Reports/logs are under artifacts and release. No GitHub upload or public release was performed.
 
 Batch exports now use CopyExportPlanner, PlannedCopyExporter and shared AlbumSelector.ExportUI controls (0.4.0/build 400). See docs/BATCH_COPY_CONFLICTS.md and new conflict tests. Browser/PWA export host remains absent. Rebuild affected packages and refresh source/manifest checksums after changes.
+
+Desktop 0.4.1 fixes are in MainWindow.axaml, HelpWindow.cs and GoogleDriveService.ReadConfigurationAsync. ShellLayoutTests cover the smaller layouts and in-app help. Installer execution for this patch was intentionally blocked by the existing user registration; do not remove that safeguard or reuse prior INSTALL_REPORT success as current evidence.

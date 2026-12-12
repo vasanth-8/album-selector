@@ -1,10 +1,10 @@
-# Platform compatibility — 0.3.0 development
+# Platform compatibility — 0.4.1 development desktop patch
 
 This matrix describes this repository's evidence, not all platforms supported by Avalonia. Update it only with executed results.
 
 | Target | Source/build setup | Actual validation | Distribution |
 |---|---|---|---|
-| Windows x64 | Existing desktop application | Full regression suite, native CPU/DirectML, packaged startup and development-host installer checks | Unsigned EXE/portable ZIP; no public release |
+| Windows x64 | Existing desktop application | 189-test regression suite and packaged startup; prior milestone CPU/DirectML and installer checks. Current installer execution blocked to preserve an existing registration | Unsigned EXE/portable ZIP; no public release |
 | Windows ARM64 | Self-contained cross-publish and ARM64-targeted installer built on x64 | Application, CoreCLR and ONNX PE headers verified ARM64; no ARM64 execution | Unsigned cross-built setup/portable packages; native installer testing pending |
 | macOS ARM64 / Intel | Desktop publish, app bundle, DMG, signing helper and native CI jobs | No local Mac or executed remote workflow | Unsigned until distributor signs/notarizes |
 | Linux x64 / ARM64 | Publish, tar, DEB; optional AppImage/RPM tools | No native local host validation | System dependency and installation tests pending |
@@ -16,3 +16,5 @@ This matrix describes this repository's evidence, not all platforms supported by
 Minimums are packaging policies derived from the dependency support range; only the development Windows host and documented emulator were exercised. Android ARM32 is excluded to avoid shipping an unvalidated native dependency set.
 
 Upstream references checked 2026-12-12: [Avalonia platform support](https://docs.avaloniaui.net/docs/supported-platforms), [.NET Android dependencies](https://learn.microsoft.com/en-us/dotnet/android/getting-started/installation/dependencies), [GitHub runner labels](https://docs.github.com/en/actions/reference/runners/github-hosted-runners). Mobile API and store requirements must be checked again before distribution.
+
+The 0.4.1 patch produces desktop/source packages. Android artifacts remain at the separately tested 0.4.0 milestone. See DESKTOP_PATCH_VERIFICATION.md for layout/Drive-help evidence and current installer-test limits.

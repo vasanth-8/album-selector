@@ -46,3 +46,6 @@ On Windows, application preferences and recovery projects are under %LOCALAPPDAT
 
 ## Resolve copy conflicts before exporting
 Original-photo exports now scan selected and existing destination names before copying. AskOnce opens one batch dialog with a complete proposed filename list; Apply to All starts enabled. Use per-photo overrides, automatic policies, conflict presets or the optional individual-prompt mode. Overwrite requires separate explicit consent. Mobile ZIP exports use the same planner. See [Batch filename conflicts](BATCH_COPY_CONFLICTS.md) for policies, templates and manifest fields.
+
+## Built-in help and Google Drive availability
+Open Help & shortcuts at the bottom of the sidebar to read Getting started, Google Drive, Exports and Shortcuts directly in the app. No Markdown reader is required. If Google Drive is not enabled in your copy, its button opens a readable explanation with Add a local folder and Read Google Drive help. Ask the app provider for a configured build; local folders remain available.

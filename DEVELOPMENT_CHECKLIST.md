@@ -47,3 +47,10 @@ Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LI
 - [x] Real generated exports, dialog tests and 2,000-file conflict tests.
 - [ ] Browser/PWA host and browser filesystem adapter.
 - [ ] Native macOS/Linux/iOS and physical-device validation.
+
+## 0.4.1 desktop usability patch
+- [x] Scroll navigation/categories within the sidebar; keep Settings/Help outside that scroll area.
+- [x] Put task status on its own footer row and constrain splitters.
+- [x] Explain missing/invalid provider Google Drive configuration in-app, with local-folder and built-in-help actions.
+- [x] Test layout bounds at 1040×640, 1280×720 and 1440×900; exercise actual Drive/help button flow.
+- [ ] Supply and live-validate app-owned Google OAuth configuration (external provider requirement).

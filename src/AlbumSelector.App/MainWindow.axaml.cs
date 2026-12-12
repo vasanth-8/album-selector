@@ -87,11 +87,12 @@ public partial class MainWindow : Window
         var files = await StorageProvider.OpenFilePickerAsync(new() { Title = "Open project", AllowMultiple = false, FileTypeFilter = [Projects] });
         if (files.FirstOrDefault()?.TryGetLocalPath() is { } path) await ViewModel.OpenProjectAsync(path);
     });
-    private async void AddFolder(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    private async void AddFolder(object? sender, RoutedEventArgs e) => await Guard(AddLocalFoldersAsync);
+    private async Task AddLocalFoldersAsync()
     {
         var folders = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Add a photograph folder", AllowMultiple = true });
         foreach (var folder in folders) if (folder.TryGetLocalPath() is { } path) await ViewModel.AddFolderAsync(path);
-    });
+    }
     private async void RefreshSources(object? sender, RoutedEventArgs e) => await Guard(async () =>
     { foreach (var source in ViewModel.Sources.Where(s => s.Kind == "local").ToArray()) await ViewModel.AddFolderAsync(source.Location); });
     private void ClearFolderFilter(object? sender, RoutedEventArgs e) => ViewModel.ClearFolder();
@@ -125,7 +126,15 @@ public partial class MainWindow : Window
     }
     private async void ConnectDrive(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        await ViewModel.RunAsync("Connecting Google Drive", ct => ViewModel.Drive.ConnectAsync(Path.Combine(AppContext.BaseDirectory, "oauth.json"), ct));
+        string configuration = Path.Combine(AppContext.BaseDirectory, "oauth.json");
+        try { await GoogleDriveService.ReadConfigurationAsync(configuration); }
+        catch (InvalidOperationException)
+        {
+            ViewModel.Status = "Google Drive isn't enabled in this copy. Local folders are ready to use.";
+            if (await new DriveSetupWindow().ShowDialog<bool>(this)) await AddLocalFoldersAsync();
+            return;
+        }
+        await ViewModel.RunAsync("Connecting Google Drive", ct => ViewModel.Drive.ConnectAsync(configuration, ct));
         if (!ViewModel.Drive.IsConnected) return;
         string? input = await Dialogs.Prompt(this, "Browse Google Drive", "Paste a Drive folder link, or enter root for My Drive / sharedWithMe for shared files.", "root");
         if (string.IsNullOrWhiteSpace(input)) return;
@@ -225,7 +234,7 @@ public partial class MainWindow : Window
         await window.ShowDialog(this);
     }
     private void ApplyTheme(string theme) => Application.Current!.RequestedThemeVariant = theme switch { "Light" => ThemeVariant.Light, "Dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
-    private async void OpenHelp(object? sender, RoutedEventArgs e) => await Dialogs.Message(this, "Album Selector · Help", "Add a local folder to start. Review photographs with the right-hand preview or double-click a thumbnail. Check Keep to include a photo. Review changes autosave to the project.\n\nSpace: toggle selection\nArrows: previous / next photo\nEnter: large preview\nF: favourite · X: reject · P: select\n0–5: rating\nCtrl/Cmd+A: select visible\nCtrl/Cmd+Z / Y: undo / redo\nCtrl/Cmd+S: flush autosave\nCtrl/Cmd+F: search\nCtrl/Cmd+N / O: new / open project\nF5: rescan local sources\nF11: full screen\n\nExport creates new files; existing files are kept with numeric suffixes for originals. CSV, TXT, JSON, XLSX, PDF lists and PDF contact sheets are available.\n\nData stays local. Google Drive is optional and requires distributor OAuth configuration. GPU/NPU acceleration and additional codecs are not active in this build.");
+    private async void OpenHelp(object? sender, RoutedEventArgs e) => await new HelpWindow().ShowDialog(this);
     private async void OnKeyDown(object? sender, KeyEventArgs e)
     {
         if (e.Source is TextBox or NumericUpDown || (e.Source is Control control && control.FindAncestorOfType<TextBox>() is not null)) return;

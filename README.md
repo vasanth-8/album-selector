@@ -6,11 +6,11 @@ Album Selector is a local-first application for reviewing photographs, choosing 
 
 Built with **C#, .NET 10, Avalonia UI, SQLite, SkiaSharp, and local ONNX inference**. Original photographs are never edited or deleted.
 
-**Status: development build 0.4.0.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
+**Status: development build 0.4.1.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
 
 ## Mobile and downloads
 
-No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.0/` folder; generated assets are excluded from Git.
+No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.1/` folder; generated assets are excluded from Git.
 
 | Platform | Availability |
 |---|---|
@@ -18,8 +18,8 @@ No public GitHub repository or Releases URL has been configured. Only actually g
 | Windows ARM64 | Cross-built unsigned setup/portable packages; native ARM64 validation pending |
 | macOS Apple Silicon / Intel | Native DMG scripts and CI; native validation pending |
 | Linux x64 / ARM64 | tar/DEB scripts and optional AppImage/RPM tools; native validation pending |
-| Android ARM64 | Recommended development-key APK for Android 12+ |
-| Android universal | ARM64 + x64 development APK; emulator evidence recorded separately |
+| Android ARM64 | Development-key APK for Android 12+ in release/v0.4.0; 0.4.1 is a desktop patch |
+| Android universal | ARM64 + x64 development APK in release/v0.4.0; emulator evidence recorded separately |
 | Android AAB | Unsigned store-input artifact; not directly installable |
 | iPhone / iPad | Mac/Xcode, complete native adapters and Apple signing required; no installable IPA |
 
@@ -171,3 +171,5 @@ Google Drive is optional and requires distributor OAuth configuration and applic
 - [Continuation guide](docs/CONTINUATION.md)
 
 The original application code has no public open-source licence selected; see [LICENSE](LICENSE). Dependencies and model weights retain their respective licences. Commercial distribution also requires review of the installed Inno compiler's licence configuration. CI definitions are prepared locally; no public source or release upload has been performed.
+
+Desktop 0.4.1 fixes sidebar/footer overflow and provides built-in Help & shortcuts, including a readable Google Drive setup explanation. End users do not need a Markdown reader. Google Drive sign-in still needs configuration supplied by the app provider.

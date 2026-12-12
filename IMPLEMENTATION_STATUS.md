@@ -51,3 +51,6 @@ Added central version/build metadata, Android packaging, iOS simulator/device bu
 
 ## Batch copy conflicts — 0.4.0
 Implemented pre-copy conflict inventories, reserved destination names, consolidated review, per-photo overrides, explicit overwrite consent, automatic policies and optional individual prompting. Native folder and ZIP flows share naming/planning logic, preferences and conflict presets. Schema-2 manifests record confirmed and actual paths, hashes, status and runtime differences. CPU and DirectML full suites passed 181 tests, including 36 new conflict cases and headless native controls. The final unchanged-preview Confirm state and three-photo ZIP export were also exercised on the API 36 emulator. A 2,000-file batch and six-source synthetic flat/hierarchy/ZIP examples were generated and reopened for integrity and preview checks. Browser/PWA host and browser filesystem adapters remain absent; native iOS/macOS/Linux validation is pending.
+
+## Desktop 0.4.1
+Sidebar navigation/categories scroll, Settings/Help stay above the footer, task messages have their own footer row, and unconfigured Drive clicks open readable help and a local-folder action. The provider must still supply valid Google OAuth configuration. ShellLayoutTests exercise three sizes, the actual dialog/help flow and malformed setup data.
