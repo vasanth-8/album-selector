@@ -417,7 +417,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         PreviewStatus = "Loading preview…";
         try
         {
-            byte[] bytes = p.DriveId is null ? await Images.ThumbnailAsync(p, 1600, ct) : await Drive.ThumbnailAsync(p, ct);
+            byte[] bytes = p.DriveId is null ? await Images.ThumbnailAsync(p, 1600, ct) : await Drive.PreviewAsync(p, Images, ct);
             ct.ThrowIfCancellationRequested(); var bitmap = new Bitmap(new MemoryStream(bytes));
             var previous = Preview; Preview = bitmap; PreviewChanged?.Invoke(); previous?.Dispose();
             PreviewStatus = p.Summary;

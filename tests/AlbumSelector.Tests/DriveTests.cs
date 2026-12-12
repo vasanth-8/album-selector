@@ -10,6 +10,23 @@ namespace AlbumSelector.Tests;
 public class DriveTests
 {
     [Fact]
+    public async Task LargeDrivePreviewDecodesOriginalInsteadOfSmallThumbnail()
+    {
+        using var folder = new TestFolder();
+        using var bitmap = new SkiaSharp.SKBitmap(1800, 1200);
+        using var canvas = new SkiaSharp.SKCanvas(bitmap); canvas.Clear(SkiaSharp.SKColors.CornflowerBlue);
+        using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90); int originals = 0;
+        using var client = new HttpClient(new MockHandler(request =>
+        {
+            Assert.Contains("alt=media", request.RequestUri!.Query); originals++;
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(encoded.ToArray()) };
+        }));
+        var service = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" };
+        var preview = await service.PreviewAsync(new Photo { SourceId = "public-drive:s", DriveId = "image", ThumbnailUrl = "https://images.googleusercontent.com/tiny" }, new ImageService(folder.File("cache")), default);
+        using var decoded = SkiaSharp.SKBitmap.Decode(preview);
+        Assert.Equal(1800, decoded.Width); Assert.Equal(1200, decoded.Height); Assert.Equal(1, originals);
+    }
+    [Fact]
     public async Task DownloadedDesktopOAuthJsonIsAcceptedAndWebClientsAreExplained()
     {
         using var folder = new TestFolder(); var path = folder.File("desktop.json");

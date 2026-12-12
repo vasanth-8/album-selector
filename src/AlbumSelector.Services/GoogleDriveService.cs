@@ -347,6 +347,30 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         return new ResponseStream(await response.Content.ReadAsStreamAsync(cancellationToken), response);
     }
 
+    public async Task<byte[]> PreviewAsync(Photo photo, ImageService images, CancellationToken ct)
+    {
+        // Large previews must be decoded from the original, not Drive's small thumbnail.
+        string temporary = Path.Combine(AppPaths.Cache, "drive-preview-" + Guid.NewGuid().ToString("N") + ".download");
+        const long maximumBytes = 256L * 1024 * 1024;
+        try
+        {
+            await using (var original = await OpenOriginalAsync(photo, ct))
+            await using (var file = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920, true))
+            {
+                byte[] buffer = new byte[81920]; long total = 0; int read;
+                while ((read = await original.ReadAsync(buffer, ct)) != 0)
+                {
+                    total += read;
+                    if (total > maximumBytes) throw new IOException("This photograph exceeds the 256 MB preview download limit.");
+                    await file.WriteAsync(buffer.AsMemory(0, read), ct);
+                }
+            }
+            return await images.ThumbnailAsync(new Photo { Id = photo.Id, SourceId = photo.SourceId,
+                Path = temporary, Size = photo.Size, ModifiedUtc = photo.ModifiedUtc }, 2048, ct);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
     public async Task<byte[]> ThumbnailAsync(Photo photo, CancellationToken ct)
     {
         async Task<byte[]> FetchAsync()
