@@ -19,7 +19,7 @@ Development in progress, now version 0.4.0. This is not a completed production r
 | Quality and standalone images | Tested | Applicable metrics normalise to 100; no-face/unique preservation; model-free general assessment |
 | Comparison and manual recommendations | Tested | Side-by-side previews/shared zoom, ranked groups, standalone comparison, undo and persisted overrides |
 | Analysis persistence/migration | Tested | Transactional schema-1 to schema-2 migration; metric/content JSON and manual recommendations; embeddings not persisted |
-| Google OAuth/Drive | Partial; mock-tested | PKCE/state/loopback/DPAPI, folder pagination/retry; live client and remaining workflows blocked |
+| Google OAuth/Drive | Partial; mock-tested | Public desktop image/folder links with app API key, recursive resource keys, thumbnail refresh and persisted/exported public routing; private PKCE/state/loopback/DPAPI, folder pagination/retry. Real keys/client and live validation pending |
 | Hardware | Tested in part | Windows DirectML/CPU, per-model validation/benchmark selection and simulated recovery; NPU/other hardware/platform coverage pending |
 | Benchmarks | Tested in part | Synthetic 100/1k/10k/50k DB and model runs; full photo/UI profiling pending |
 | Self-contained win-x64 | Tested | Runtime/native/model publish and hidden startup |

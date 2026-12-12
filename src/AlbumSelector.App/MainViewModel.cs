@@ -153,10 +153,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         });
     }
 
-    public async Task AddDriveAsync(string folderId, string name)
+    public async Task AddDriveAsync(string folderId, string name, bool publicAccess = false)
     {
         await EnsureProjectAsync();
-        var source = new PhotoSource(Guid.NewGuid().ToString("N"), name, folderId, "drive");
+        var source = new PhotoSource((publicAccess ? GoogleDriveService.PublicSourcePrefix : "") + Guid.NewGuid().ToString("N"), name, folderId, publicAccess ? "drive-public" : "drive");
         await RunAsync("Browsing Google Drive", async ct =>
         {
             var items = new List<Photo>();

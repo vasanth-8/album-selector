@@ -74,3 +74,12 @@ Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LI
 - [x] Remove the nested folder scrollbar without hiding or truncating the folder list.
 - [x] Retain folder virtualization, filtering and wheel input through one sidebar scroll surface.
 - [x] Verify 1,000 folders, bottom category access and fixed Settings/Help links.
+
+## Desktop 0.4.5
+
+- [x] Add a public image/folder link paste dialog independent of OAuth configuration.
+- [x] Use API-key requests, pagination and resource keys without touching the OAuth credential store.
+- [x] Preserve public access through SQLite project reopen and export snapshots; verify original bytes.
+- [x] Refresh expired public thumbnails and report permissions without OAuth fallback.
+- [x] Allow session keys, optional local persistence and key replacement; exclude key configuration from Git/source archives.
+- [ ] Validate live Google requests with a real app API key and public test link; neither is supplied.

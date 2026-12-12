@@ -160,6 +160,20 @@ public partial class MainWindow : Window
         if (panel.Children.Count == 0) panel.Children.Add(new TextBlock { Text = "Your projects will appear here after you create or open one." });
         dialog.Content = new ScrollViewer { Content = panel }; await dialog.ShowDialog(this);
     }
+    private async void OpenPublicDrive(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        await ViewModel.Drive.LoadPublicConfigurationAsync();
+        var dialog = new PublicDriveWindow(ViewModel.Drive.HasPublicApiKey);
+        if (await dialog.ShowDialog<PublicDriveRequest?>(this) is not { } request) return;
+        if (!string.IsNullOrWhiteSpace(request.ApiKey))
+        {
+            ViewModel.Drive.PublicApiKey = request.ApiKey;
+            if (request.RememberKey)
+                await File.WriteAllTextAsync(Path.Combine(AppPaths.Data, "drive-public.json"), System.Text.Json.JsonSerializer.Serialize(new { ApiKey = request.ApiKey }));
+        }
+        await ViewModel.AddDriveAsync(request.Link, "Public Drive", publicAccess: true);
+    });
+
     private async void ConnectDrive(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
         string configuration = Path.Combine(AppContext.BaseDirectory, "oauth.json");

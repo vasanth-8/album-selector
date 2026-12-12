@@ -1,10 +1,10 @@
-# Platform compatibility — 0.4.4 development desktop patch
+# Platform compatibility — 0.4.5 public Drive desktop patch
 
 This matrix describes this repository's evidence, not all platforms supported by Avalonia. Update it only with executed results.
 
 | Target | Source/build setup | Actual validation | Distribution |
 |---|---|---|---|
-| Windows x64 | Existing desktop application | 202-test regression suite and packaged startup; prior milestone CPU/DirectML and installer checks. Current installer execution blocked to preserve an existing registration | Unsigned EXE/portable ZIP; no public release |
+| Windows x64 | Existing desktop application | 213-test regression suite and packaged startup; prior milestone CPU/DirectML and installer checks. Current installer execution blocked to preserve an existing registration | Unsigned EXE/portable ZIP; no public release |
 | Windows ARM64 | Self-contained cross-publish and ARM64-targeted installer built on x64 | Application, CoreCLR and ONNX PE headers verified ARM64; no ARM64 execution | Unsigned cross-built setup/portable packages; native installer testing pending |
 | macOS ARM64 / Intel | Desktop publish, app bundle, DMG, signing helper and native CI jobs | No local Mac or executed remote workflow | Unsigned until distributor signs/notarizes |
 | Linux x64 / ARM64 | Publish, tar, DEB; optional AppImage/RPM tools | No native local host validation | System dependency and installation tests pending |

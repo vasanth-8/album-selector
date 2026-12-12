@@ -40,6 +40,7 @@
             <Button Content="▧   Duplicate Finder" Classes="nav" Command="{Binding FindDuplicatesCommand}" />
             <Button Content="✧   Best Shot Finder" Classes="nav" Click="BestShots" />
             <Button x:Name="GoogleDriveButton" Content="☁   Google Drive" Classes="nav" Click="ConnectDrive" />
+            <Button x:Name="PublicDriveButton" Classes="nav" Click="OpenPublicDrive"><TextBlock Text="↗   Open public Drive link" TextWrapping="Wrap" /></Button>
             <TextBlock Text="SOURCES &amp; FOLDERS" Classes="label" Margin="14,20,0,8" />
             <ListBox x:Name="SourceFolders" ItemsSource="{Binding Folders}" SelectedItem="{Binding CurrentFolder}" Background="Transparent" BorderThickness="0" FontSize="11">
               <ListBox.Template>

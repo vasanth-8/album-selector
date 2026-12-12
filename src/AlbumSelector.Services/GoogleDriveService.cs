@@ -47,6 +47,36 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
     private OAuthConfig? config;
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     public bool IsConnected => tokens is not null;
+    private string? publicApiKey;
+    public string? PublicApiKey { private get => publicApiKey; set => publicApiKey = ValidatePublicApiKey(value); }
+    public static string? ValidatePublicApiKey(string? value)
+    {
+        value = value?.Trim();
+        if (string.IsNullOrEmpty(value)) return null;
+        if (value.Length > 300 || value.Any(c => !char.IsAsciiLetterOrDigit(c) && c is not ('_' or '-')))
+            throw new FormatException("The API key contains invalid characters. Paste only the key, without quotes or extra text.");
+        return value;
+    }
+    public const string PublicSourcePrefix = "public-drive:";
+    public static bool IsPublic(Photo photo) => photo.SourceId.StartsWith(PublicSourcePrefix, StringComparison.Ordinal);
+    public async Task LoadPublicConfigurationAsync(CancellationToken ct = default)
+    {
+        if (!string.IsNullOrWhiteSpace(PublicApiKey)) return;
+        foreach (var path in new[] { Path.Combine(AppPaths.Data, "drive-public.json"), Path.Combine(AppContext.BaseDirectory, "drive-public.json") })
+        {
+            if (!File.Exists(path)) continue;
+            try
+            {
+                using var document = JsonDocument.Parse(await File.ReadAllTextAsync(path, ct));
+                PublicApiKey = document.RootElement.GetProperty("ApiKey").GetString();
+                if (!string.IsNullOrWhiteSpace(PublicApiKey)) return;
+            }
+            catch (Exception e) when (e is JsonException or KeyNotFoundException or InvalidOperationException or FormatException)
+            { PublicApiKey = null; } // Leave the paste dialog available so the user can replace invalid configuration.
+        }
+    }
+    public bool HasPublicApiKey => !string.IsNullOrWhiteSpace(PublicApiKey);
+
     public static DriveLink ParseLink(string input)
     {
         if (!Uri.TryCreate(input, UriKind.Absolute, out var uri) || uri.Scheme != "https" || uri.Host is not ("drive.google.com" or "docs.google.com"))
@@ -150,25 +180,53 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         finally { refreshGate.Release(); }
     }
 
-    private async Task<HttpResponseMessage> GetAsync(string url, CancellationToken ct, string? resource = null)
+    private async Task<HttpResponseMessage> GetAsync(string url, CancellationToken ct, string? resource = null, bool publicAccess = false)
     {
-        await EnsureTokenAsync(ct);
+        if (publicAccess)
+        {
+            await LoadPublicConfigurationAsync(ct);
+            if (!HasPublicApiKey) throw new InvalidOperationException("Public Drive browsing needs an app API key. Enter a Google Drive API key in Open public Drive link, or ask your app provider to configure one. Google sign-in is not required.");
+        }
+        else await EnsureTokenAsync(ct);
         for (int attempt = 0; ; attempt++)
         {
             using var request = new HttpRequestMessage(HttpMethod.Get, url);
-            request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens!.AccessToken);
+            if (publicAccess)
+            {
+                // Keys belong only on the Drive API origin, never thumbnail URLs or project data.
+                if (request.RequestUri!.Host == "www.googleapis.com") request.Headers.Add("X-Goog-Api-Key", PublicApiKey);
+            }
+            else request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", tokens!.AccessToken);
             if (resource is not null) request.Headers.TryAddWithoutValidation("X-Goog-Drive-Resource-Keys", resource);
             var response = await http.SendAsync(request, HttpCompletionOption.ResponseHeadersRead, ct);
             if (attempt < 4 && ((int)response.StatusCode == 429 || (int)response.StatusCode >= 500))
             { response.Dispose(); await Task.Delay(TimeSpan.FromMilliseconds(Math.Pow(2, attempt) * 500 + Random.Shared.Next(250)), ct); continue; }
-            if (!response.IsSuccessStatusCode) { var status = response.StatusCode; response.Dispose(); throw new HttpRequestException($"Google Drive returned {(int)status}. Check account permissions, download restrictions, and network connectivity.", null, status); }
+            if (!response.IsSuccessStatusCode)
+            {
+                var status = response.StatusCode; response.Dispose(); throw new HttpRequestException(publicAccess
+                ? $"Public Google Drive returned {(int)status}. Check that the link allows Anyone with the link, downloads are permitted, and the app API key has Drive API access and quota."
+                : $"Google Drive returned {(int)status}. Check account permissions, download restrictions, and network connectivity.", null, status);
+            }
             return response;
         }
     }
 
     public async IAsyncEnumerable<Photo> ScanAsync(PhotoSource source, [EnumeratorCancellation] CancellationToken cancellationToken = default)
     {
-        var queue = new Queue<(string Id, string Path)>(); queue.Enqueue((source.Location, "")); var visited = new HashSet<string>();
+        bool publicAccess = source.Kind == "drive-public";
+        DriveLink? link = publicAccess ? ParseLink(source.Location) : null;
+        if (publicAccess && !source.Id.StartsWith(PublicSourcePrefix, StringComparison.Ordinal)) throw new ArgumentException("Public Drive sources must retain their public access identifier.");
+        if (link is { IsFolder: false })
+        {
+            using var single = await GetAsync("https://www.googleapis.com/drive/v3/files/" + link.Id + "?supportsAllDrives=true&fields=id,name,mimeType,size,modifiedTime,resourceKey,thumbnailLink", cancellationToken,
+                link.ResourceKey is null ? null : link.Id + "/" + link.ResourceKey, true);
+            using var document = JsonDocument.Parse(await single.Content.ReadAsStringAsync(cancellationToken));
+            var file = document.RootElement;
+            if (!file.GetProperty("mimeType").GetString()!.StartsWith("image/", StringComparison.Ordinal)) throw new InvalidOperationException("This public link is not a photograph. Paste an image or folder link.");
+            yield return ReadPhoto(file, source, file.GetProperty("name").GetString()!, link.ResourceKey);
+            yield break;
+        }
+        var queue = new Queue<(string Id, string Path, string? Key)>(); queue.Enqueue((link?.Id ?? source.Location, "", link?.ResourceKey)); var visited = new HashSet<string>();
         while (queue.TryDequeue(out var folder))
         {
             if (!visited.Add(folder.Id)) continue;
@@ -178,49 +236,66 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
             {
                 var url = "https://www.googleapis.com/drive/v3/files?supportsAllDrives=true&includeItemsFromAllDrives=true&pageSize=1000&fields=nextPageToken,files(id,name,mimeType,size,modifiedTime,resourceKey,thumbnailLink,imageMediaMetadata)&q=" + Uri.EscapeDataString(query);
                 if (token is not null) url += "&pageToken=" + Uri.EscapeDataString(token);
-                using var response = await GetAsync(url, cancellationToken);
+                using var response = await GetAsync(url, cancellationToken, folder.Key is null ? null : folder.Id + "/" + folder.Key, publicAccess);
                 using var doc = JsonDocument.Parse(await response.Content.ReadAsStringAsync(cancellationToken));
                 foreach (var file in doc.RootElement.GetProperty("files").EnumerateArray())
                 {
                     string name = file.GetProperty("name").GetString()!, id = file.GetProperty("id").GetString()!, mime = file.GetProperty("mimeType").GetString()!;
                     string path = folder.Path.Length == 0 ? name : folder.Path + "/" + name;
-                    if (mime == "application/vnd.google-apps.folder") { queue.Enqueue((id, path)); continue; }
+                    if (mime == "application/vnd.google-apps.folder") { queue.Enqueue((id, path, file.TryGetProperty("resourceKey", out var key) ? key.GetString() : null)); continue; }
                     if (!mime.StartsWith("image/")) continue;
-                    string? S(string key) => file.TryGetProperty(key, out var v) ? v.GetString() : null;
-                    yield return new Photo
-                    {
-                        Id = source.Id + ":" + id,
-                        SourceId = source.Id,
-                        SourceName = source.Name,
-                        DriveId = id,
-                        Path = "https://drive.google.com/file/d/" + id + "/view",
-                        RelativePath = path,
-                        ResourceKey = S("resourceKey"),
-                        ThumbnailUrl = S("thumbnailLink"),
-                        Size = long.TryParse(S("size"), out var size) ? size : 0,
-                        ModifiedUtc = DateTime.TryParse(S("modifiedTime"), out var date) ? date.ToUniversalTime() : DateTime.UtcNow
-                    };
+                    yield return ReadPhoto(file, source, path);
                 }
                 token = doc.RootElement.TryGetProperty("nextPageToken", out var next) ? next.GetString() : null;
             } while (token is not null);
         }
     }
 
+    private static Photo ReadPhoto(JsonElement file, PhotoSource source, string path, string? resourceKey = null)
+    {
+        string? S(string key) => file.TryGetProperty(key, out var value) ? value.GetString() : null;
+        string id = file.GetProperty("id").GetString()!;
+        return new Photo
+        {
+            Id = source.Id + ":" + id,
+            SourceId = source.Id,
+            SourceName = source.Name,
+            DriveId = id,
+            Path = "https://drive.google.com/file/d/" + id + "/view",
+            RelativePath = path,
+            ResourceKey = S("resourceKey") ?? resourceKey,
+            ThumbnailUrl = S("thumbnailLink"),
+            Size = long.TryParse(S("size"), out var size) ? size : 0,
+            ModifiedUtc = DateTime.TryParse(S("modifiedTime"), out var date) ? date.ToUniversalTime() : DateTime.UtcNow
+        };
+    }
+
     public async Task<Stream> OpenOriginalAsync(Photo photo, CancellationToken cancellationToken = default)
     {
         var response = await GetAsync($"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(photo.DriveId!)}?alt=media&supportsAllDrives=true", cancellationToken,
-            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey);
+            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey, IsPublic(photo));
         // Response ownership follows the stream; disposing the wrapper releases the HTTP connection.
         return new ResponseStream(await response.Content.ReadAsStreamAsync(cancellationToken), response);
     }
 
     public async Task<byte[]> ThumbnailAsync(Photo photo, CancellationToken ct)
     {
-        if (photo.ThumbnailUrl is null) throw new IOException("Google Drive has no preview for this photograph.");
-        var uri = new Uri(photo.ThumbnailUrl);
-        if (uri.Scheme != "https" || !(uri.Host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".google.com", StringComparison.OrdinalIgnoreCase))) throw new IOException("Drive returned an unexpected thumbnail host.");
-        using var response = await GetAsync(photo.ThumbnailUrl, ct);
-        return await response.Content.ReadAsByteArrayAsync(ct);
+        async Task<byte[]> FetchAsync()
+        {
+            if (photo.ThumbnailUrl is null) throw new IOException("Google Drive has no preview for this photograph.");
+            var uri = new Uri(photo.ThumbnailUrl);
+            if (uri.Scheme != "https" || !(uri.Host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".google.com", StringComparison.OrdinalIgnoreCase))) throw new IOException("Drive returned an unexpected thumbnail host.");
+            using var response = await GetAsync(photo.ThumbnailUrl, ct, publicAccess: IsPublic(photo));
+            return await response.Content.ReadAsByteArrayAsync(ct);
+        }
+        try { if (photo.ThumbnailUrl is not null || !IsPublic(photo)) return await FetchAsync(); }
+        catch (HttpRequestException e) when (IsPublic(photo) && e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) { }
+        // Drive thumbnail URLs expire. Reopening a project must not depend on yesterday's URL.
+        using var metadata = await GetAsync("https://www.googleapis.com/drive/v3/files/" + Uri.EscapeDataString(photo.DriveId!) + "?supportsAllDrives=true&fields=thumbnailLink", ct,
+            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey, publicAccess: true);
+        using var document = JsonDocument.Parse(await metadata.Content.ReadAsStringAsync(ct));
+        photo.ThumbnailUrl = document.RootElement.TryGetProperty("thumbnailLink", out var thumbnail) ? thumbnail.GetString() : null;
+        return await FetchAsync();
     }
     public async Task DisconnectAsync() { tokens = null; await credentials.DeleteAsync(); }
 

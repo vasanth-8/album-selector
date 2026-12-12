@@ -1,5 +1,11 @@
 # Changelog
 
+## 0.4.5 — public Drive links
+
+- Add Open public Drive link in the desktop sidebar, with a paste field for public image and folder links, independent of OAuth sign-in.
+- Support API-key configuration, optional local persistence, key replacement, recursive pagination/resource keys, refreshed expired thumbnails and original-byte copy exports after reopening projects.
+- Add public-access service, persistence/export and actual Avalonia dialog tests. Live Google validation still needs a real API key and public test link.
+
 ## 0.4.4 — development desktop patch
 
 - Use one shared vertical scroll surface for sidebar navigation, folders and categories; remove the nested folder scrollbar and fixed folder viewport.
