@@ -227,7 +227,6 @@ public partial class MainWindow : Window
         var theme = new ComboBox { ItemsSource = new[] { "Dark", "Light", "System" }, SelectedItem = ViewModel.Preferences.Theme };
         theme.SelectionChanged += (_, _) => { if (theme.SelectedItem is string t) { ViewModel.Preferences.Theme = t; ApplyTheme(t); } };
         var workers = new NumericUpDown { Minimum = 1, Maximum = 8, Value = ViewModel.Preferences.Workers };
-        var target = new NumericUpDown { Minimum = 1, Maximum = 50000, Value = ViewModel.Preferences.SelectionTarget };
         var clear = new Button { Content = "Clear disposable thumbnail cache" };
         var repository = new TextBox { Text = ViewModel.Preferences.UpdateRepository, PlaceholderText = "GitHub owner/repository (optional)" };
         var beta = new CheckBox { Content = "Include beta releases", IsChecked = ViewModel.Preferences.BetaUpdates };
@@ -273,7 +272,7 @@ public partial class MainWindow : Window
             }
         };
         var close = new Button { Content = "Save settings", Classes = { "accent" } };
-        close.Click += (_, _) => { ViewModel.Preferences.UpdateRepository = repository.Text?.Trim() ?? ""; ViewModel.Preferences.BetaUpdates = beta.IsChecked == true; ViewModel.Preferences.Workers = (int)(workers.Value ?? 2); ViewModel.Preferences.SelectionTarget = (int)(target.Value ?? 100); ViewModel.Preferences.Save(); ViewModel.RefreshView(); window.Close(); };
+        close.Click += (_, _) => { ViewModel.Preferences.UpdateRepository = repository.Text?.Trim() ?? ""; ViewModel.Preferences.BetaUpdates = beta.IsChecked == true; ViewModel.Preferences.Workers = (int)(workers.Value ?? 2); ViewModel.Preferences.Save(); ViewModel.RefreshView(); window.Close(); };
         window.Content = new ScrollViewer
         {
             Content = new StackPanel
@@ -283,8 +282,7 @@ public partial class MainWindow : Window
                 Children =
         { new TextBlock { Text = "Settings", FontSize = 24 }, new TextBlock { Text = "Album Selector " + version, FontSize = 12, Opacity = .65 },
             new TextBlock { Text = "Appearance", FontSize = 20 }, theme, new TextBlock { Text = "Thumbnail workers (applies on next launch)" }, workers,
-            new TextBlock { Text = "Photo selection goal" }, target,
-            new TextBlock { Text = "A reference count for your album. You can choose more or fewer photos; this does not limit selection or select photos automatically.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 }, clear, disconnect, backup, relocate,
+            clear, disconnect, backup, relocate,
             new TextBlock { Text = "Optional updates · GitHub Releases" }, repository, beta, update, updateStatus, openRelease,
             technical, close }
             }

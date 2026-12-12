@@ -14,7 +14,6 @@ public sealed class UserPreferences
     public double Height { get; set; } = 900;
     public int ThumbnailColumns { get; set; } = 4;
     public int Workers { get; set; } = 2;
-    public int SelectionTarget { get; set; } = 100;
     public BestShotOptions BestShot { get; set; } = new();
     private static string FilePath => Path.Combine(AppPaths.Data, "preferences.json");
     public static UserPreferences Load()

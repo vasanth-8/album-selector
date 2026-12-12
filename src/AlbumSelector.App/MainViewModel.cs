@@ -406,7 +406,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         int selected = all.Count(p => p.IsSelected);
         Counts = $"{all.Count:N0} photographs  ·  {Visible.Count:N0} visible";
-        SelectionSummary = $"{selected:N0} selected  ·  {all.Where(p => p.IsSelected).Sum(p => p.Size) / 1048576d:N1} MB  ·  goal {Preferences.SelectionTarget}";
+        SelectionSummary = $"{selected:N0} selected  ·  {all.Where(p => p.IsSelected).Sum(p => p.Size) / 1048576d:N1} MB";
     }
 
     private async void LoadPreview(Photo? p)
