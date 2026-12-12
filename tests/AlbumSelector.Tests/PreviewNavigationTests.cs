@@ -41,7 +41,7 @@ public sealed class PreviewNavigationTests
         var row = gallery.GetVisualDescendants().OfType<ListBoxItem>().First();
         var presenter = row.GetVisualDescendants().OfType<Avalonia.Controls.Presenters.ContentPresenter>().First(p => ReferenceEquals(p.TemplatedParent, row));
         Assert.True(presenter.Background is Avalonia.Media.ISolidColorBrush brush && brush.Color.A == 0);
-        await vm.FlushAsync(); window.Close();
+        await vm.FlushAsync(); await CloseMain(window);
     }
 
     [AvaloniaFact]
@@ -66,7 +66,7 @@ public sealed class PreviewNavigationTests
         keep.IsChecked = false; await Task.Delay(30, TestContext.Current.CancellationToken);
         Assert.Empty(vm.Visible); Assert.Null(vm.Current); Assert.False(keep.IsEnabled);
         vm.UndoCommand.Execute(null); Assert.Single(vm.Visible); Assert.Same(vm.Visible[0], vm.Current);
-        viewer.Close(); await vm.FlushAsync(); window.Close();
+        viewer.Close(); await vm.FlushAsync(); await CloseMain(window);
     }
 
     [AvaloniaFact]
@@ -165,6 +165,12 @@ public sealed class PreviewNavigationTests
         Assert.NotSame(previousThumbnail, thumbnail.Source); Assert.NotSame(previousPreview, vm.Preview);
         using var bytes = new MemoryStream(); vm.Preview!.Save(bytes); bytes.Position = 0; using var decoded = SkiaSharp.SKBitmap.Decode(bytes);
         Assert.InRange(decoded.GetPixel(decoded.Width / 2, decoded.Height / 2).Red, (byte)240, (byte)255);
-        viewer.Close(); await vm.FlushAsync(); window.Close();
+        viewer.Close(); await vm.FlushAsync(); await CloseMain(window);
+    }
+
+    private static async Task CloseMain(MainWindow window)
+    {
+        var closed = new TaskCompletionSource(); window.Closed += (_, _) => closed.TrySetResult(); window.Close();
+        await closed.Task.WaitAsync(TimeSpan.FromSeconds(10), TestContext.Current.CancellationToken);
     }
 }
