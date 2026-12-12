@@ -12,9 +12,12 @@ namespace AlbumSelector.Tests;
 
 public static class TestAppBuilder
 {
+    private static readonly string TestDataDirectory = Path.Combine(Path.GetTempPath(), "AlbumSelector.Tests", "Session-" + Environment.ProcessId + "-" + Guid.NewGuid().ToString("N"));
+    [System.Runtime.CompilerServices.ModuleInitializer]
+    public static void InitializeTestEnvironment() => Environment.SetEnvironmentVariable("ALBUMSELECTOR_DATA", TestDataDirectory);
     public static AppBuilder BuildAvaloniaApp()
     {
-        Environment.SetEnvironmentVariable("ALBUMSELECTOR_DATA", Path.Combine(Path.GetTempPath(), "AlbumSelector.Tests", "Session-" + Environment.ProcessId));
+        InitializeTestEnvironment();
         return AppBuilder.Configure<AlbumSelector.App.App>().UseHeadless(new AvaloniaHeadlessPlatformOptions { UseHeadlessDrawing = false }).UseSkia();
     }
 }

@@ -18,11 +18,14 @@ jobs:
     runs-on: ubuntu-24.04
     outputs:
       version: ${{ steps.version.outputs.version }}
+      channel: ${{ steps.version.outputs.channel }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - id: version
         shell: pwsh
         env:
@@ -35,6 +38,11 @@ jobs:
           if ($env:EVENT_NAME -eq 'push' -and $env:REF_NAME -ne "v$version") { throw 'Tag does not match authoritative version.' }
           if ($env:EVENT_NAME -eq 'workflow_dispatch' -and $env:REQUESTED_VERSION -ne $version) { throw 'Requested version mismatch.' }
           "version=$version" >> $env:GITHUB_OUTPUT
+          "channel=$((Get-Content version.json -Raw | ConvertFrom-Json).channel)" >> $env:GITHUB_OUTPUT
+      - uses: actions/cache@v4
+        with:
+          path: models/*.onnx
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
       - run: dotnet test AlbumSelector.sln -c Release --logger trx --results-directory artifacts/test-results
       - run: dotnet format whitespace AlbumSelector.sln --verify-no-changes --no-restore
@@ -61,8 +69,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libfontconfig1 libfreetype6 libx11-6 libice6 libsm6
+      - uses: actions/cache@v4
+        with:
+          path: models/*.onnx
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- assets .
       - if: runner.os == 'Windows'
@@ -89,11 +103,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - run: dotnet workload restore src/AlbumSelector.Android/AlbumSelector.Android.csproj
+      - uses: actions/cache@v4
+        with:
+          path: models/*.onnx
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
       - shell: pwsh
         run: |
@@ -111,7 +131,13 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - run: bash setup_ios.sh
+      - uses: actions/cache@v4
+        with:
+          path: models/*.onnx
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
       - run: bash build_ios.sh
       - name: Simulator startup
@@ -161,5 +187,8 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
+          CHANNEL: ${{ needs.validate.outputs.channel }}
         run: |
-          gh release create "v$VERSION" --verify-tag --draft --title "Album Selector $VERSION — development" --notes-file release-assets/RELEASE_NOTES.md release-assets/*
+          flags=()
+          if [[ "$CHANNEL" != stable || "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
+          gh release create "v$VERSION" --verify-tag --draft "${flags[@]}" --title "Album Selector $VERSION — $CHANNEL" --notes-file release-assets/RELEASE_NOTES.md release-assets/*

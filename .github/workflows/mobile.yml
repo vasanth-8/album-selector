@@ -15,11 +15,17 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
           java-version: '21'
       - run: dotnet workload restore src/AlbumSelector.Android/AlbumSelector.Android.csproj
+      - uses: actions/cache@v4
+        with:
+          path: models/*.onnx
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
       - name: Build Android development distribution
         shell: pwsh
@@ -35,8 +41,14 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - run: xcodebuild -version
       - run: bash setup_ios.sh
+      - uses: actions/cache@v4
+        with:
+          path: models/*.onnx
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
       - run: bash build_ios.sh
       - uses: actions/upload-artifact@v4

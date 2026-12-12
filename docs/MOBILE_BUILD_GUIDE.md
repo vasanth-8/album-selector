@@ -8,6 +8,8 @@ See ANDROID_SETUP.md for Windows/Linux/macOS Android setup and IOS_SETUP.md for 
 
 The picker streams selected files into durable private storage with fixed-size copying and an import size limit. Thumbnails are lazy, virtualized and decoded by one worker. Models load only when analysis needs them; backgrounding cancels analysis and releases previews. Completed partial results are persisted. Android reads battery, charging, thermal and low-memory state before analysis. Continuous thermal monitoring and resumable job scheduling remain incomplete.
 
+Android build wrappers pass `-p:ExternalMobileModels=true`. Models are packaged once under assets/models, rather than duplicated in each ABI's assembly store. The mobile UI's external-model variant has separate intermediate/output paths under artifacts/mobile-external, protecting desktop/iOS/test resources. iOS and desktop tests retain embedded Avalonia models. Notices, model licences and application licence text are bundled in the shared mobile resources.
+
 Views adapt at 760 logical pixels. Phone navigation provides import, gallery, Best Shots, selected and settings; tablet layout adds a second pane. Double-tap/pinch zoom and swipe navigation have explicit controls as alternatives. Automated layout checks are headless; consult the compatibility report for actual emulator evidence.
 
 Mobile OAuth, native Photos-library originals/bookmarks, native share sheets, complete group editing and automatic project sync remain development blockers. A compiled project alone does not establish platform feature parity.

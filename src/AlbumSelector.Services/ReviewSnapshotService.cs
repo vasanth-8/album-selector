@@ -28,7 +28,8 @@ public static class ReviewSnapshotService
             ?? throw new InvalidDataException("Empty review snapshot.");
         if (snapshot.Schema != 1 || snapshot.Reviews is null || snapshot.Reviews.Count > 100000)
             throw new InvalidDataException("Unsupported or oversized review snapshot.");
-        if (snapshot.Reviews.Any(r => string.IsNullOrWhiteSpace(r.Id) || r.Rating is < 0 or > 5)
+        if (snapshot.Reviews.Any(r => r is null || string.IsNullOrWhiteSpace(r.Id) || r.Rating is < 0 or > 5
+            || r.Category is null || r.Tags is null || r.Colour is null || r.SelectionOrder < 0)
             || snapshot.Reviews.Select(r => r.Id).Distinct().Count() != snapshot.Reviews.Count)
             throw new InvalidDataException("Invalid or duplicate review identities.");
         return snapshot;

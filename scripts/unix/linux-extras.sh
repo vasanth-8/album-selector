@@ -21,10 +21,16 @@ if command -v rpmbuild >/dev/null; then
   mkdir -p "$stage/rpm/SPECS" "$stage/rpm/BUILD" "$stage/rpm/RPMS" "$stage/rpm/SOURCES" "$stage/rpm/SRPMS" "$stage/rpm/BUILDROOT"
   rpm_arch=x86_64; [[ "$arch" != arm64 ]] || rpm_arch=aarch64
   core_version="${version%%-*}"
+  rpm_release=1
+  if [[ "$version" == *-* ]]; then
+    build_number="$(sed -n 's/.*"buildNumber": *\([0-9]*\).*/\1/p' version.json)"
+    rpm_release="0.$build_number.${version#*-}"
+    rpm_release="${rpm_release//-/_}"
+  fi
   cat > "$stage/rpm/SPECS/album-selector.spec" <<EOF
 Name: album-selector
 Version: $core_version
-Release: 1
+Release: $rpm_release
 Summary: Local-first photograph review
 License: LicenseRef-Proprietary
 BuildArch: $rpm_arch

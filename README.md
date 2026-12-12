@@ -15,7 +15,7 @@ No public GitHub repository or Releases URL has been configured. Only actually g
 | Platform | Availability |
 |---|---|
 | Windows x64 | Unsigned development Setup EXE and portable ZIP |
-| Windows ARM64 | Cross-publish path; native installer validation pending |
+| Windows ARM64 | Cross-built unsigned setup/portable packages; native ARM64 validation pending |
 | macOS Apple Silicon / Intel | Native DMG scripts and CI; native validation pending |
 | Linux x64 / ARM64 | tar/DEB scripts and optional AppImage/RPM tools; native validation pending |
 | Android ARM64 | Recommended development-key APK for Android 12+ |
@@ -42,6 +42,10 @@ These are actual compiled Avalonia renders from automated tests, separate from e
 ![Best Shot comparison](docs/images/best-shot.png)
 ![Mobile light theme](docs/images/mobile-light.png)
 ![Mobile dark theme](docs/images/mobile-dark.png)
+
+Actual Android API 36 emulator capture, using licensed cat and portrait fixtures:
+
+![Android emulator](docs/images/android-emulator.png)
 
 ## Features
 
@@ -77,7 +81,7 @@ Local photo review works without a Google account or internet connection. This d
 - Internet access for the initial NuGet and checksum-verified model downloads.
 - Inno Setup for building the Windows installer.
 
-No optional .NET workload, Python, Node.js, Electron, or embedded browser is required. Setup checks existing tools and does not install system software.
+Desktop builds need no optional .NET workload, Python, Node.js, Electron, or embedded browser. Mobile hosts require their platform workloads and SDKs. Desktop setup checks existing tools and does not install system software.
 
 From the project root on Windows:
 

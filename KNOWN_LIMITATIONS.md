@@ -1,4 +1,4 @@
-# Known limitations — 0.2.0 development build
+# Known limitations — 0.3.0 development build
 
 **The complete production application requested by the user is not finished.** The local workflow is implemented and tested; an engineering installer does not establish full mandatory acceptance. Continue from docs/CONTINUATION.md.
 
@@ -6,7 +6,7 @@
 - No distributor OAuth client, live Google sign-in test or completed Google verification/security assessment. Drive tests use mocks.
 - Computer Use rejected Album Selector access even after the user reported enabling it. Interactive inspection is blocked. Headless rendered XAML/virtualisation tests and hidden startup are separate recorded checks.
 - No clean Windows environment without SDKs was available. Development-host installation is not clean-machine compatibility proof.
-- No native macOS/Linux/ARM64 testing or validated packages. Their scripts/CI are prepared only.
+- Windows ARM64 packages are cross-built with PE architecture checks; execution remains untested. Native macOS/Linux builds and tests are unavailable on this host.
 - Unsigned binaries. Inno Setup 7.1.1 reports Non-commercial use only; commercial tool rights and redistribution review are owner release gates.
 - Small licensed photographic regression fixtures and generated derivatives are tested; there is no broad statistical ranking/recognition evaluation across real wedding/product/animal datasets.
 
@@ -20,7 +20,7 @@
 - Category merge/reorder/removal, mapping presets, all filter/sort combinations, window/sidebar preferences, advanced resource settings and localisation infrastructure.
 - Export column/order/encoding/delimiter configuration, presets, combined guided outputs, editable destination trees, overwrite/ask/skip conflict modes, resume/retry controls and transfer-rate estimates. Original conflict policy is keep both; list outputs refuse existing files.
 - Previous TXT/CSV/XLSX selection import/compare, export history/bookmarks, richer statistics, structured diagnostic export and complete recovery tooling. The schema-1 to schema-2 analysis/override migration is implemented and tested.
-- macOS ICNS/signing/notarisation, Linux AppImage/RPM, Windows ARM64 installer, release signing and tagged-release CI.
+- macOS ICNS/signing/notarisation, Linux AppImage/RPM, release signing and executed tagged-release CI.
 
 ## Performance and safety limits
 The 10,000-record UI test asserts bounded realised photo tiles. Full records and interactive search/sort remain in memory; synthetic 50,000-record database timings do not prove scrolling/FPS or long-session memory stability. Installed empty-window working set measured 222.7 MiB, above the requested 100–200 MB target; further allocation profiling/optimisation is pending. Disk thumbnails have a fixed 1 GiB trim budget checked each 100 writes. Native decoding cannot be cancelled mid-call. The 200-megapixel ceiling still permits substantial memory use for non-sampling codecs; tighter per-codec budgets are needed.
@@ -30,14 +30,14 @@ Autosave debounces about 350 ms before a durable transaction. Power loss before 
 Original exports preserve encoded bytes/embedded metadata and last-modified times. Creation times, ACLs and filesystem streams are not preserved. Reparse checks/unique finalisation do not eliminate hostile concurrent local filesystem races. Archive allowlisting/forbidden-path checks are not a full secret scanner.
 # Mobile/release extension limitations (0.3.0)
 
-- Android has actual native APK/AAB builds and emulator validation in progress; no physical device coverage. Development-key APKs are labelled. Distribution signing requires an external keystore. Mobile CPU inference is enabled; QNN/XNNPACK/CoreML and sustained power/thermal validation are not complete.
+- Android has actual APK/AAB builds and API 36 x64 emulator checks for import, CPU analysis, persistence and exports; no physical device coverage. Development-key APKs are labelled. Distribution signing requires an external keystore. Mobile CPU inference is enabled; QNN/XNNPACK/CoreML and sustained power/thermal validation are not complete.
 - Mobile imports currently copy system document-picker streams into app-private storage. Persistent SAF folder enumeration, MediaStore/Photo Picker specialization, iOS native Photos original/Live Photo handling, security bookmarks/iCloud edge cases and revocation restoration need further adapters and device tests. Provider bytes are not certified as original camera representations.
 - Mobile uses a shared phone/tablet view rather than desktop Window dialogs. Complete group split/merge/top-N editing, gesture/accessibility breadth, keyboard shortcuts, native sharing, contact sheet UI and all desktop parity remain unfinished. Themes follow Avalonia system/light/dark; native system-bar adaptation and all safe-area/device cases require validation.
 - Mobile Google OAuth, PKCE redirect handling, Android Keystore/iOS Keychain tokens and cloud metadata sync are not enabled. Explicit review snapshots preserve matching IDs and existing reviews; they do not remap independently imported library IDs or implement automatic synchronization/encryption/conflict UI.
 - Battery/thermal/memory are checked before Android analysis; continuous adaptive monitoring, checkpointed per-photo job resumption and background scheduling are incomplete. iOS lifecycle behavior and AOT/reflection/native providers need Mac/device validation.
 - iOS source and simulator workflow are present, but no Mac, Xcode validation, simulator run, signed IPA, App Store/TestFlight artifact or production privacy audit was available on this Windows host. Apple signing scripts are unexecuted setup paths.
-- Git is local only. CI/release workflow definitions have not run on GitHub. Native macOS/Linux packages, AppImage/RPM tool availability, native package installation, Windows ARM64 installer, signing automation, iOS release aggregation and remote smoke tests remain incomplete. Draft workflow failures block release aggregation. No stable release is claimed.
+- Git is local only. CI/release workflow definitions have not run on GitHub. Native macOS/Linux packages, AppImage/RPM tool availability, native package installation, Windows ARM64 execution, signing automation, iOS release aggregation and remote smoke tests remain incomplete. Draft workflow failures block release aggregation. No stable release is claimed.
 - Optional manual update metadata/checksum service is implemented and desktop settings expose checks when a distributor repository is configured. Automatic checks, installed-store detection and OS signature validation of downloaded updates remain incomplete; the app does not auto-install updates.
 
-The earlier desktop limitations below still apply.
+The earlier desktop limitations above still apply.
 

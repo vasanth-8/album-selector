@@ -23,6 +23,8 @@ public class MainActivity : AvaloniaMainActivity
     protected override void OnResume()
     {
         base.OnResume();
+        MobileWorkspace.OpenModelAsset = name => global::Android.App.Application.Context.Assets!.Open("models/" + name);
+        MobileApp.Workspace.Resume();
         MobileWorkspace.ProbeDevice = () =>
         {
             using var battery = RegisterReceiver(null, new IntentFilter(Intent.ActionBatteryChanged));
@@ -45,5 +47,10 @@ public class MainActivity : AvaloniaMainActivity
     {
         MobileApp.Workspace.Suspend();
         base.OnLowMemory();
+    }
+    public override void OnTrimMemory(TrimMemory level)
+    {
+        if (level >= TrimMemory.RunningLow) MobileApp.Workspace.Suspend();
+        base.OnTrimMemory(level);
     }
 }

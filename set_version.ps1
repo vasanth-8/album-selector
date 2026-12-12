@@ -1,8 +1,10 @@
-param([string]$Version, [int]$BuildNumber, [switch]$Check)
+param([string]$Version, [int]$BuildNumber, [ValidateSet('development','beta','stable')][string]$Channel, [switch]$Check)
 $ErrorActionPreference = 'Stop'
 $path = Join-Path $PSScriptRoot 'version.json'
 $current = Get-Content -LiteralPath $path -Raw | ConvertFrom-Json
 if (!$Version) { $Version = $current.version }
+if (!$Channel) { $Channel = $current.channel }
+if ($Channel -eq 'stable' -and $Version.Contains('-')) { throw 'A prerelease version cannot use the stable channel.' }
 if ($Version -notmatch '^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?:-([0-9A-Za-z]+(?:[.-][0-9A-Za-z]+)*))?$') { throw 'Use a SemVer version such as 0.3.0 or 0.3.0-beta.1.' }
 $numeric = $Version.Split('-')[0]
 if (!$BuildNumber) { $BuildNumber = [int]$current.buildNumber }
@@ -25,7 +27,7 @@ if ($Check) {
     $actual = (Get-Content (Join-Path $PSScriptRoot 'Version.props') -Raw).Replace("`r`n", "`n").Trim()
     if ($actual -ne $content.Replace("`r`n", "`n").Trim()) { throw 'Version.props is stale. Run set_version.ps1.' }
 } else {
-    $current.version = $Version; $current.buildNumber = $BuildNumber
+    $current.version = $Version; $current.buildNumber = $BuildNumber; $current.channel = $Channel
     $current | ConvertTo-Json | Set-Content -LiteralPath $path -Encoding UTF8
     $content | Set-Content -LiteralPath (Join-Path $PSScriptRoot 'Version.props') -Encoding UTF8
 }

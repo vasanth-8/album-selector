@@ -2,6 +2,8 @@
   <Import Project="Version.props" />
   <PropertyGroup>
     <TargetFramework>net10.0</TargetFramework>
+    <BaseIntermediateOutputPath Condition="'$(ExternalMobileModels)' == 'true' and '$(MSBuildProjectName)' == 'AlbumSelector.Mobile'">$(MSBuildThisFileDirectory)artifacts/mobile-external/obj/</BaseIntermediateOutputPath>
+    <BaseOutputPath Condition="'$(ExternalMobileModels)' == 'true' and '$(MSBuildProjectName)' == 'AlbumSelector.Mobile'">$(MSBuildThisFileDirectory)artifacts/mobile-external/bin/</BaseOutputPath>
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <LangVersion>latest</LangVersion>

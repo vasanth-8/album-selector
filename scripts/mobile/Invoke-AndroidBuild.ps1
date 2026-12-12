@@ -16,7 +16,7 @@ if (!$JavaSdkDirectory) {
 }
 $project = 'src/AlbumSelector.Android/AlbumSelector.Android.csproj'
 function Invoke-Dotnet { & dotnet @args; if ($LASTEXITCODE -ne 0) { throw "dotnet failed ($LASTEXITCODE)" } }
-$common = @('-p:UseDirectML=false', "-p:AndroidSdkDirectory=$AndroidSdkDirectory", "-p:JavaSdkDirectory=$JavaSdkDirectory")
+$common = @('-p:UseDirectML=false', '-p:ExternalMobileModels=true', "-p:AndroidSdkDirectory=$AndroidSdkDirectory", "-p:JavaSdkDirectory=$JavaSdkDirectory")
 & ./set_version.ps1 -Check
 if ($Action -eq 'setup') {
     Invoke-Dotnet workload restore $project

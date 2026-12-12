@@ -5,7 +5,7 @@ This matrix describes this repository's evidence, not all platforms supported by
 | Target | Source/build setup | Actual validation | Distribution |
 |---|---|---|---|
 | Windows x64 | Existing desktop application | Full regression suite, native CPU/DirectML, packaged startup and development-host installer checks | Unsigned EXE/portable ZIP; no public release |
-| Windows ARM64 | Self-contained publish path | No ARM64 host validation | Installer validation incomplete |
+| Windows ARM64 | Self-contained cross-publish and ARM64-targeted installer built on x64 | Application, CoreCLR and ONNX PE headers verified ARM64; no ARM64 execution | Unsigned cross-built setup/portable packages; native installer testing pending |
 | macOS ARM64 / Intel | Desktop publish, app bundle, DMG, signing helper and native CI jobs | No local Mac or executed remote workflow | Unsigned until distributor signs/notarizes |
 | Linux x64 / ARM64 | Publish, tar, DEB; optional AppImage/RPM tools | No native local host validation | System dependency and installation tests pending |
 | Android ARM64 | .NET 10 Android, API 36 target; API 31 minimum; ARM64 APK/AAB build | Build and archive inspection; no physical device | Development key APK; unsigned AAB is not Play-ready |

@@ -180,7 +180,8 @@ public partial class MainWindow : Window
                 string platform = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
                 string architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
                 string package = platform == "Windows" ? "exe" : platform == "macOS" ? "dmg" : "deb";
-                string current = typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
+                string current = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion?.Split('+')[0]
+                    ?? typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
                 var available = await new ReleaseUpdateService(client, repository.Text?.Trim() ?? "").CheckAsync(current, platform, architecture, package, beta.IsChecked == true);
                 releaseUri = available?.Notes; openRelease.IsVisible = available is not null;
                 updateStatus.Text = available is null ? $"Current version {current}. No compatible newer published package found." : $"Version {available.Version} available. Signing: {available.Metadata.Signing}. Review the release before downloading.";

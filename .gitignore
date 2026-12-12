@@ -20,3 +20,9 @@ models/*.onnx
 .env
 *.secrets.json
 local.settings.json
+.env.*
+credentials.json
+tokens.json
+token.json
+client_secret*.json
+*.pem

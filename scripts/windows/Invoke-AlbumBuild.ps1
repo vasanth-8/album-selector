@@ -39,7 +39,7 @@ function Write-Checksums {
     $lines = Get-ChildItem -LiteralPath $releaseRoot -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object {
         (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
     }
-    $lines | Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS.txt') -Encoding UTF8
+    [IO.File]::WriteAllLines((Join-Path $releaseRoot 'SHA256SUMS.txt'), [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
 }
 Write-Host "Album Selector | $Action | $Configuration | $Runtime"
 $logFile = Join-Path $artifactRoot ($Action + '-' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss-fff') + '.log')
@@ -51,7 +51,7 @@ try { switch ($Action) {
         Write-Host "SDK $sdk; architecture $env:PROCESSOR_ARCHITECTURE"
         Invoke-Dotnet restore AlbumSelector.sln --locked-mode
         Invoke-Dotnet restore tools/AlbumSelector.Tools/AlbumSelector.Tools.csproj --locked-mode
-        Invoke-Dotnet restore src/AlbumSelector.App -p:RuntimeIdentifier=$Runtime --locked-mode
+        Invoke-Dotnet restore src/AlbumSelector.App "-p:RuntimeIdentifier=$Runtime" --locked-mode
         Invoke-Dotnet run --project tools/AlbumSelector.Tools -c $Configuration -- assets $projectRoot
         Invoke-Step 'download_models'
         Write-Host 'Environment ready. No optional workloads or system-wide installations required.'
@@ -72,7 +72,7 @@ try { switch ($Action) {
         $html | Set-Content -LiteralPath (Join-Path $artifactRoot 'TEST_REPORT.html') -Encoding UTF8
     }
     'build' {
-        Invoke-Dotnet publish src/AlbumSelector.App -c $Configuration -r $Runtime --self-contained true -p:RestoreLockedMode=true -p:PublishTrimmed=false -p:PublishSingleFile=false -p:Version=$Version -o $publishRoot
+        Invoke-Dotnet publish src/AlbumSelector.App -c $Configuration -r $Runtime --self-contained true '-p:RestoreLockedMode=true' '-p:PublishTrimmed=false' '-p:PublishSingleFile=false' "-p:Version=$Version" -o $publishRoot
         if (!(Test-Path -LiteralPath (Join-Path $publishRoot 'AlbumSelector.exe'))) { throw 'Published executable missing.' }
         if (!(Test-Path -LiteralPath (Join-Path $publishRoot 'coreclr.dll'))) { throw 'Self-contained runtime missing.' }
         $safePublish = [IO.Path]::GetFullPath($publishRoot)
@@ -88,16 +88,17 @@ try { switch ($Action) {
         'Packaged application launched and exited successfully.' | Set-Content -LiteralPath (Join-Path $artifactRoot 'SMOKE_REPORT.txt')
     }
     'build_installer' {
-        if ($Runtime -ne 'win-x64') { throw 'Installer validation currently supports win-x64 only.' }
+        if ($Runtime -notin @('win-x64','win-arm64')) { throw 'Windows installer requires win-x64 or win-arm64.' }
         if (!(Test-Path -LiteralPath (Join-Path $publishRoot 'AlbumSelector.exe'))) { throw 'Publish the application first using build.bat.' }
         $compiler = Find-Inno
         New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
-        & $compiler /Q "/DAppVersion=$Version" "/DPublishDir=$publishRoot" "/DReleaseDir=$releaseRoot" (Join-Path $projectRoot 'packaging/windows/AlbumSelector.iss')
+        & $compiler /Q "/DAppVersion=$Version" "/DNumericVersion=$($Version.Split('-')[0])" "/DAppArch=$($Runtime.Substring(4))" "/DPublishDir=$publishRoot" "/DReleaseDir=$releaseRoot" (Join-Path $projectRoot 'packaging/windows/AlbumSelector.iss')
         if ($LASTEXITCODE -ne 0) { throw 'Installer compilation failed.' }
-        if (!(Test-Path -LiteralPath (Join-Path $releaseRoot 'AlbumSelector-Windows-x64-Setup.exe'))) { throw 'Installer output missing.' }
+        if (!(Test-Path -LiteralPath (Join-Path $releaseRoot "AlbumSelector-Windows-$($Runtime.Substring(4))-Setup.exe"))) { throw 'Installer output missing.' }
     }
     'benchmark' { Invoke-Dotnet run --project tools/AlbumSelector.Tools -c Release -- benchmark $projectRoot }
     'release' {
+        if ($Runtime -ne 'win-x64') { throw 'Use scripts/windows/Build-Arm64.ps1 for cross-built ARM64 packages; native ARM64 startup/installation requires an ARM64 host.' }
         Invoke-Dotnet run --project tools/AlbumSelector.Tools -c Release -- notices $projectRoot
         Invoke-Dotnet run --project tools/AlbumSelector.Tools -c Release -- inferencebench $projectRoot
         Invoke-Dotnet run --project tools/AlbumSelector.Tools -c Release -- contentcheck $projectRoot
@@ -120,10 +121,10 @@ try { switch ($Action) {
             foreach ($dir in $sourceDirs) {
                 if (Test-Path -LiteralPath (Join-Path $projectRoot $dir)) { $files += Get-ChildItem -LiteralPath (Join-Path $projectRoot $dir) -Recurse -File }
             }
-            $files += Get-ChildItem -LiteralPath $projectRoot -File
+            $files += Get-ChildItem -LiteralPath $projectRoot -File | Where-Object { $_.Extension -in @('.md','.sln','.slnx','.props','.ps1','.bat','.sh') -or $_.Name -in @('version.json','global.json','LICENSE','.gitignore','.gitattributes','.editorconfig','NuGet.config') }
             foreach ($file in $files) {
                 $relative = $file.FullName.Substring($projectRoot.Length + 1).Replace('\','/')
-                if ($relative -match '(^|/)(bin|obj|\.git|\.vs)/|(^|/)oauth\.json$|\.albumproject|\.(pfx|p12|p8|key|jks|keystore|mobileprovision|user|partial)$') { continue }
+                if ($relative -match '(^|/)(bin|obj|\.git|\.vs)/|(^|/)(oauth\.json|\.env[^/]*|credentials\.json|tokens?\.json|client_secret[^/]*\.json|[^/]*\.secrets\.json|local\.settings\.json)$|\.albumproject|\.(pfx|p12|p8|pem|key|jks|keystore|mobileprovision|user|partial)$') { continue }
                 [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$file.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal) | Out-Null
             }
         } finally { $zip.Dispose() }

@@ -18,10 +18,16 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - name: Prepare Linux native dependencies
         if: runner.os == 'Linux'
         run: sudo apt-get update && sudo apt-get install -y libfontconfig1 libfreetype6 libx11-6 libice6 libsm6
       - run: dotnet restore AlbumSelector.sln --locked-mode
+      - uses: actions/cache@v4
+        with:
+          path: models/*.onnx
+          key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- assets .
       - run: dotnet test AlbumSelector.sln -c Release --logger trx --results-directory artifacts/test-results

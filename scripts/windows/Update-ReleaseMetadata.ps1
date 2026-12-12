@@ -18,7 +18,7 @@ if (!$SkipArchive) {
         $files += Get-ChildItem -LiteralPath $projectRoot -File | Where-Object { $_.Extension -in @('.md','.sln','.slnx','.props','.ps1','.bat','.sh') -or $_.Name -in @('version.json','global.json','LICENSE','.gitignore','.gitattributes','.editorconfig','NuGet.config') }
         foreach ($file in $files) {
             $relative = $file.FullName.Substring($projectRoot.Length + 1).Replace('\','/')
-            if ($relative -match '(^|/)(bin|obj|\.git|\.vs)/|(^|/)(oauth\.json|\.env|credentials\.json|tokens?\.json|client_secret.*\.json)$|\.albumproject|\.(pfx|p12|p8|key|jks|keystore|mobileprovision|user|partial)$') { continue }
+            if ($relative -match '(^|/)(bin|obj|\.git|\.vs)/|(^|/)(oauth\.json|\.env[^/]*|credentials\.json|tokens?\.json|client_secret[^/]*\.json|[^/]*\.secrets\.json|local\.settings\.json)$|\.albumproject|\.(pfx|p12|p8|pem|key|jks|keystore|mobileprovision|user|partial)$') { continue }
             [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($archive,$file.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal) | Out-Null
         }
     } finally { $archive.Dispose() }
@@ -35,6 +35,6 @@ if (Test-Path -LiteralPath (Join-Path $artifactRoot 'INSTALL_REPORT.txt')) {
 $lines = Get-ChildItem -LiteralPath $releaseRoot -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object {
     (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
 }
-$lines | Set-Content -LiteralPath (Join-Path $releaseRoot 'SHA256SUMS.txt') -Encoding UTF8
+[IO.File]::WriteAllLines((Join-Path $releaseRoot 'SHA256SUMS.txt'), [string[]]$lines, (New-Object Text.UTF8Encoding($false)))
 & (Join-Path $PSScriptRoot 'Invoke-AlbumBuild.ps1') -Action verify_release
 if (!$?) { throw 'Release metadata verification failed.' }

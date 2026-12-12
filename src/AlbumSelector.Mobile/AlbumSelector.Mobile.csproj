@@ -1,11 +1,17 @@
 <Project Sdk="Microsoft.NET.Sdk">
-  <PropertyGroup><AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault></PropertyGroup>
+  <PropertyGroup>
+    <AvaloniaUseCompiledBindingsByDefault>true</AvaloniaUseCompiledBindingsByDefault>
+    <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
+  </PropertyGroup>
   <ItemGroup>
     <ProjectReference Include="../AlbumSelector.Services/AlbumSelector.Services.csproj" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />
     <PackageReference Include="Avalonia.Fonts.Inter" />
-    <AvaloniaResource Include="../../models/*.onnx" Link="models/%(Filename)%(Extension)" />
-    <AvaloniaResource Include="../../models/imagenet-labels.txt" Link="models/imagenet-labels.txt" />
+    <AvaloniaResource Include="../../docs/THIRD_PARTY_LICENSES.txt" Link="licenses/THIRD_PARTY_LICENSES.txt" />
+    <AvaloniaResource Include="../../LICENSE" Link="licenses/APP_LICENSE.txt" />
+    <AvaloniaResource Include="../../models/*LICENSE*" Link="licenses/models/%(Filename)%(Extension)" />
+    <AvaloniaResource Include="../../models/*.onnx" Link="models/%(Filename)%(Extension)" Condition="'$(ExternalMobileModels)' != 'true'" />
+    <AvaloniaResource Include="../../models/imagenet-labels.txt" Link="models/imagenet-labels.txt" Condition="'$(ExternalMobileModels)' != 'true'" />
   </ItemGroup>
 </Project>

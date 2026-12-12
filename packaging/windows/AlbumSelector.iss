@@ -1,6 +1,12 @@
 #ifndef AppVersion
   #error AppVersion must be supplied from version.json by the build script
 #endif
+#ifndef AppArch
+  #define AppArch "x64"
+#endif
+#ifndef NumericVersion
+  #define NumericVersion AppVersion
+#endif
 #ifndef PublishDir
   #define PublishDir "..\..\artifacts\publish\win-x64"
 #endif
@@ -11,15 +17,22 @@
 AppId={{618B0AB0-6233-4CD0-9D38-A267DF73D3BA}
 AppName=Album Selector
 AppVersion={#AppVersion}
+VersionInfoVersion={#NumericVersion}
 AppPublisher=Album Selector
 DefaultDirName={localappdata}\Programs\AlbumSelector
 DefaultGroupName=Album Selector
 PrivilegesRequired=lowest
+#if AppArch == "arm64"
+ArchitecturesAllowed=arm64
+ArchitecturesInstallIn64BitMode=arm64
+MinVersion=10.0.22621
+#else
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.19045
+#endif
 OutputDir={#ReleaseDir}
-OutputBaseFilename=AlbumSelector-Windows-x64-Setup
+OutputBaseFilename=AlbumSelector-Windows-{#AppArch}-Setup
 SetupIconFile=..\..\assets\album-selector.ico
 UninstallDisplayIcon={app}\AlbumSelector.exe
 Compression=lzma2

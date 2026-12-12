@@ -14,6 +14,8 @@ jobs:
       - uses: actions/setup-dotnet@v4
         with:
           global-json-file: global.json
+          cache: true
+          cache-dependency-path: '**/packages*.lock.json'
       - run: dotnet restore AlbumSelector.sln --locked-mode
       - run: dotnet list AlbumSelector.sln package --vulnerable --include-transitive --format json > dependency-audit.json
       - uses: actions/upload-artifact@v4

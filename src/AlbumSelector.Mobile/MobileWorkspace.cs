@@ -3,6 +3,7 @@ using System.ComponentModel;
 using AlbumSelector.Core;
 using AlbumSelector.Services;
 using Avalonia.Media.Imaging;
+using Avalonia.Controls;
 using Avalonia.Platform;
 using Avalonia.Threading;
 using CommunityToolkit.Mvvm.ComponentModel;
@@ -13,6 +14,8 @@ namespace AlbumSelector.Mobile;
 public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
 {
     private readonly SemaphoreSlim gate = new(1, 1);
+    private readonly SemaphoreSlim previewGate = new(1, 1);
+    private readonly ImageService previews = new(Path.Combine(AppPaths.Cache, "mobile-preview"), 1);
     private readonly ProjectStore store;
     private readonly string workspaceDirectory;
     public MobileWorkspace(string? directory = null)
@@ -29,13 +32,16 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     }
     private CancellationTokenSource? analysis;
     private bool initialized;
+    private bool applyingSnapshot;
     private long previewGeneration;
+    private long comparisonGeneration;
     public ObservableCollection<Photo> Photos { get; } = [];
     public ObservableCollection<Photo> Visible { get; } = [];
     public ObservableCollection<string> Recommendations { get; } = [];
     public ProcessingPolicy Policy { get; set; } = new();
     public DeviceResources Device { get; set; } = new(true, null, false, false);
     public static Func<DeviceResources>? ProbeDevice { get; set; }
+    public static Func<string, Stream>? OpenModelAsset { get; set; }
     public AnalysisMode Mode { get; set; } = AnalysisMode.Automatic;
     public BestShotOptions AnalysisOptions { get; } = new();
     private sealed record MobileSettings(AnalysisMode Mode, ProcessingPolicy Policy, BestShotOptions Analysis);
@@ -54,6 +60,8 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string section = "Gallery";
     public string Counts => $"{Photos.Count:N0} photographs · {Photos.Count(p => p.IsSelected):N0} selected";
     public bool HasCurrent => Current is not null;
+    public int PreviewColumnSpan => Comparison is null ? 2 : 1;
+    partial void OnComparisonChanged(Bitmap? value) => OnPropertyChanged(nameof(PreviewColumnSpan));
 
     public async Task InitializeAsync()
     {
@@ -65,6 +73,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
             await store.AddSourceAsync(new("mobile-imports", "Imported photographs", Path.Combine(workspaceDirectory, "Originals")));
             foreach (var p in await store.ReadPhotosAsync()) Attach(p);
             initialized = true; Refresh();
+            if (Photos.Count > 0) Status = "Project restored. Review changes save automatically.";
         }
         finally { gate.Release(); }
     }
@@ -74,8 +83,23 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     }
     private async void ReviewChanged(object? sender, PropertyChangedEventArgs args)
     {
-        try { await SaveAsync(); OnPropertyChanged(nameof(Counts)); }
+        if (applyingSnapshot || !initialized || sender is not Photo photo) return;
+        try
+        {
+            await gate.WaitAsync();
+            try { await store.SaveReviewAsync([photo]); }
+            finally { gate.Release(); }
+            if (args.PropertyName == nameof(Photo.IsSelected)) OnPropertyChanged(nameof(Counts));
+        }
         catch (Exception e) { Status = "Save failed: " + e.Message; }
+    }
+    public async Task<int> ApplySnapshotAsync(PortableReviewSnapshot snapshot)
+    {
+        int count;
+        applyingSnapshot = true;
+        try { count = ReviewSnapshotService.Apply(snapshot, Photos, false); }
+        finally { applyingSnapshot = false; }
+        await SaveAsync(); Refresh(); return count;
     }
     public async Task SaveAsync()
     {
@@ -117,40 +141,63 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         long generation = Interlocked.Increment(ref previewGeneration);
         try
         {
-            Bitmap? image = value is null ? null : await Task.Run(() =>
+            await previewGate.WaitAsync();
+            try
             {
-                using var bitmap = ImageService.Decode(value.Path, 1280);
-                using var skImage = SkiaSharp.SKImage.FromBitmap(bitmap);
-                using var encoded = skImage.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 90);
-                using var stream = encoded.AsStream(); return new Bitmap(stream);
-            });
-            if (generation != previewGeneration) { image?.Dispose(); return; }
-            var old = Preview; Preview = image; old?.Dispose();
+                if (generation != previewGeneration) return;
+                Bitmap? image = null;
+                if (value is not null)
+                {
+                    var bytes = await previews.ThumbnailAsync(value, 1280);
+                    if (generation != previewGeneration) return;
+                    using var stream = new MemoryStream(bytes); image = new Bitmap(stream);
+                }
+                var old = Preview; Preview = image; old?.Dispose();
+            }
+            finally { previewGate.Release(); }
         }
         catch (Exception e) { if (generation == previewGeneration) Status = "Preview unavailable: " + e.Message; }
     }
     public async Task PinComparisonAsync()
     {
-        if (Current is null) return;
-        var bytes = await new ImageService(Path.Combine(AppPaths.Cache, "compare"), 1).ThumbnailAsync(Current, 1280);
-        using var stream = new MemoryStream(bytes); var image = new Bitmap(stream);
-        var old = Comparison; Comparison = image; old?.Dispose();
+        var photo = Current; if (photo is null) return;
+        long generation = Interlocked.Increment(ref comparisonGeneration);
+        await previewGate.WaitAsync();
+        try
+        {
+            if (generation != comparisonGeneration) return;
+            var bytes = await previews.ThumbnailAsync(photo, 1280);
+            if (generation != comparisonGeneration) return;
+            using var stream = new MemoryStream(bytes); var image = new Bitmap(stream);
+            var old = Comparison; Comparison = image; old?.Dispose();
+        }
+        finally { previewGate.Release(); }
     }
     public async Task AnalyseAsync()
     {
         if (Busy) return;
+        if (Photos.Count == 0) { Status = "Import photographs before starting analysis."; return; }
         if (ProbeDevice is not null) Device = ProbeDevice();
         if (!Policy.CanProcess(Device)) { Status = "Analysis paused by battery, temperature or memory settings."; return; }
         Busy = true; analysis = new();
         try
         {
-            var options = AnalysisOptions; options.Mode = Mode; options.CandidateLimit = Policy.CandidateLimit;
-            options.GroupAcrossFolders = true; // Private import folders encode identity rather than scene boundaries.
-            options.Hardware = InferencePreference.CpuOnly; // Mobile acceleration requires on-device validation before enabling.
+            var photos = Photos.ToArray();
+            var options = new BestShotOptions
+            {
+                Mode = Mode,
+                CandidateLimit = Policy.CandidateLimit,
+                GroupAcrossFolders = true,
+                Hardware = InferencePreference.CpuOnly,
+                Weights = new(AnalysisOptions.Weights),
+                MomentSeconds = AnalysisOptions.MomentSeconds,
+                SceneThreshold = AnalysisOptions.SceneThreshold,
+                SubjectThreshold = AnalysisOptions.SubjectThreshold
+            };
             string models = Path.Combine(AppPaths.Data, "Models");
             if (Mode != AnalysisMode.GeneralQuality) await InstallModelsAsync(models, analysis.Token);
             var progress = new Progress<ExportProgress>(p => Status = $"Analysing {p.Completed}/{p.Total}: {p.File}");
-            var result = await Task.Run(() => new BestShotService(models).AnalyseDetailedAsync(Photos.ToArray(), options, progress, analysis.Token));
+            var result = await Task.Run(() => new BestShotService(models).AnalyseDetailedAsync(photos, options, progress, analysis.Token));
             await gate.WaitAsync();
             try { await store.UpsertPhotosAsync(Photos.ToArray()); await store.SaveReviewAsync(Photos.ToArray()); }
             finally { gate.Release(); }
@@ -174,7 +221,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         {
             string target = Path.Combine(directory, name);
             if (File.Exists(target)) continue;
-            using var resource = AssetLoader.Open(new Uri($"avares://AlbumSelector.Mobile/models/{name}"));
+            using var resource = OpenModelAsset?.Invoke(name) ?? AssetLoader.Open(new Uri($"avares://AlbumSelector.Mobile/models/{name}"));
             string temp = target + ".partial";
             try
             {
@@ -188,9 +235,11 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     {
         analysis?.Cancel();
         Interlocked.Increment(ref previewGeneration);
+        Interlocked.Increment(ref comparisonGeneration);
         Dispatcher.UIThread.Post(() => { var old = Preview; Preview = null; old?.Dispose(); old = Comparison; Comparison = null; old?.Dispose(); });
         // Reviews are saved after every change, rather than relying on a background grace period.
     }
+    public void Resume() => _ = LoadPreviewAsync(Current);
     public async ValueTask DisposeAsync()
     {
         analysis?.Cancel();

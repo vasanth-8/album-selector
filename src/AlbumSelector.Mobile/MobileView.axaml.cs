@@ -52,6 +52,7 @@ public partial class MobileView : UserControl
             AllowMultiple = true,
             FileTypeFilter = [FilePickerFileTypes.ImageAll]
         });
+        if (files.Count == 0) return;
         foreach (var file in files)
         {
             using (file)
@@ -63,27 +64,38 @@ public partial class MobileView : UserControl
         }
         Vm.Status = "Imported byte copies into private app storage. Deleting the app removes these copies; source originals are preserved.";
     });
-    private void GalleryClick(object? sender, RoutedEventArgs e) => Vm.Section = "Gallery";
-    private void SelectedClick(object? sender, RoutedEventArgs e) { Vm.Section = "Selected"; Vm.Refresh(); }
+    private void GalleryClick(object? sender, RoutedEventArgs e) { Vm.Current = null; Vm.Section = "Gallery"; Vm.Refresh(); }
+    private void SelectedClick(object? sender, RoutedEventArgs e) { Vm.Current = null; Vm.Section = "Selected"; Vm.Refresh(); }
     private async void AnalyseClick(object? sender, RoutedEventArgs e) => await Guard(Vm.AnalyseAsync);
     private async void CompareClick(object? sender, RoutedEventArgs e) => await Guard(Vm.PinComparisonAsync);
-    private void RecommendClick(object? sender, RoutedEventArgs e) { if (Vm.Current is { } p) p.BestShotOverride = !p.BestShotOverride; }
+    private void RecommendClick(object? sender, RoutedEventArgs e)
+    {
+        if (Vm.Current is not { } p) return;
+        p.BestShotOverride = !p.BestShotOverride;
+        Vm.Status = p.BestShotOverride ? "Manual recommendation set. Re-run analysis to refresh group recommendations." : "Manual recommendation cleared.";
+    }
     private void KeepClick(object? sender, RoutedEventArgs e) { if (Vm.Current is { } p) p.IsSelected = !p.IsSelected; }
     private void MoreClick(object? sender, RoutedEventArgs e)
     {
         var menu = new ContextMenu();
-        void Item(string title, Func<Task> action)
-        { var item = new MenuItem { Header = title }; item.Click += async (_, _) => await Guard(action); menu.Items.Add(item); }
-        foreach (string theme in new[] { "System", "Light", "Dark" }) Item("Theme: " + theme, () => { MobileApp.SetTheme(theme); return Task.CompletedTask; });
-        foreach (var mode in Enum.GetValues<AnalysisMode>()) Item("Analysis: " + mode, () => { Vm.Mode = mode; Vm.SavePreferences(); Vm.Status = "Analysis mode: " + mode; return Task.CompletedTask; });
+        void Item(string title, Func<Task> action, MenuItem? group = null)
+        { var item = new MenuItem { Header = title, MinHeight = 48 }; item.Click += async (_, _) => await Guard(action); if (group is null) menu.Items.Add(item); else group.Items.Add(item); }
+        MenuItem Group(string title) { var group = new MenuItem { Header = title, MinHeight = 48 }; menu.Items.Add(group); return group; }
+        var appearance = Group("Appearance");
+        foreach (string theme in new[] { "System", "Light", "Dark" }) Item("Theme: " + theme, () => { MobileApp.SetTheme(theme); return Task.CompletedTask; }, appearance);
+        var analysis = Group("Analysis mode");
+        foreach (var mode in Enum.GetValues<AnalysisMode>()) Item("Analysis: " + mode, () => { Vm.Mode = mode; Vm.SavePreferences(); Vm.Status = "Analysis mode: " + mode; return Task.CompletedTask; }, analysis);
         Item("Configure quality weights", () => { ShowWeights(); return Task.CompletedTask; });
         Item("Recommendations", () => { Vm.Status = string.Join("\n", Vm.Recommendations.Take(3)); return Task.CompletedTask; });
-        foreach (var preset in Enum.GetValues<ResourcePreset>()) Item("Performance: " + preset, () => { Vm.Policy = Vm.Policy with { Preset = preset }; Vm.SavePreferences(); return Task.CompletedTask; });
-        Item("Toggle analysis only while charging", () => { Vm.Policy = Vm.Policy with { ChargingOnly = !Vm.Policy.ChargingOnly }; Vm.SavePreferences(); Vm.Status = "Analysis only while charging: " + Vm.Policy.ChargingOnly; return Task.CompletedTask; });
-        foreach (string format in new[] { "csv", "txt", "json", "xlsx", "pdf" }) Item("Export selected: " + format, () => ExportAsync(format));
-        Item("Export selected originals as ZIP", ExportOriginalsAsync);
-        Item("Export review snapshot", ExportSnapshotAsync);
-        Item("Import reviews (preserve existing)", ImportSnapshotAsync);
+        var performance = Group("Performance");
+        foreach (var preset in Enum.GetValues<ResourcePreset>()) Item("Performance: " + preset, () => { Vm.Policy = Vm.Policy with { Preset = preset }; Vm.SavePreferences(); return Task.CompletedTask; }, performance);
+        Item("Toggle analysis only while charging", () => { Vm.Policy = Vm.Policy with { ChargingOnly = !Vm.Policy.ChargingOnly }; Vm.SavePreferences(); Vm.Status = "Analysis only while charging: " + Vm.Policy.ChargingOnly; return Task.CompletedTask; }, performance);
+        var exports = Group("Export selected");
+        foreach (string format in new[] { "csv", "txt", "json", "xlsx", "pdf" }) Item("Export selected: " + format, () => ExportAsync(format), exports);
+        Item("Export selected originals as ZIP", ExportOriginalsAsync, exports);
+        var projects = Group("Review snapshots");
+        Item("Export review snapshot", ExportSnapshotAsync, projects);
+        Item("Import reviews (preserve existing)", ImportSnapshotAsync, projects);
         Item("Pause analysis", () => { Vm.Suspend(); return Task.CompletedTask; });
         Item("Privacy", () => { Vm.Status = "Photos and AI stay on this device. No analytics or ads. Imports are private copies. Reviews autosave locally. No automatic project sync or mobile Google login is enabled."; return Task.CompletedTask; });
         menu.Open(this);
@@ -109,23 +121,30 @@ public partial class MobileView : UserControl
     }
     private async Task ExportAsync(string format)
     {
-        var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { Title = "Export selected filenames", SuggestedFileName = "AlbumSelection." + format });
-        if (file is null) return;
-        using (file)
+        string temp = Path.Combine(AppPaths.PhysicalDirectory(AppPaths.Cache), Guid.NewGuid().ToString("N") + "." + format);
+        try
         {
-            string temp = Path.Combine(AppPaths.Cache, Guid.NewGuid().ToString("N") + "." + format);
-            try
+            await new ExportService().FilenameListAsync(temp, Vm.Photos.Where(p => p.IsSelected).ToArray(), new(CategoryMode.Manual));
+            string mime = format switch { "csv" => "text/csv", "txt" => "text/plain", "json" => "application/json", "pdf" => "application/pdf", _ => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
+            var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new()
             {
-                await new ExportService().FilenameListAsync(temp, Vm.Photos.Where(p => p.IsSelected).ToArray(), new());
+                Title = "Export selected filenames",
+                SuggestedFileName = "AlbumSelection",
+                DefaultExtension = format,
+                FileTypeChoices = [new FilePickerFileType(format.ToUpperInvariant()) { Patterns = ["*." + format], MimeTypes = [mime] }]
+            });
+            if (file is null) return;
+            using (file)
+            {
                 await using var input = File.OpenRead(temp); await using var output = await file.OpenWriteAsync();
                 await input.CopyToAsync(output); Vm.Status = "Export saved.";
             }
-            finally { if (File.Exists(temp)) File.Delete(temp); }
         }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
     }
     private async Task ExportSnapshotAsync()
     {
-        var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = "AlbumReviews.json" });
+        var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = "AlbumReviews", DefaultExtension = "json" });
         if (file is null) return;
         using (file) { await using var output = await file.OpenWriteAsync(); await ReviewSnapshotService.WriteAsync(output, Vm.Photos); }
         Vm.Status = "Metadata snapshot exported without paths, credentials, originals or face data.";
@@ -134,7 +153,7 @@ public partial class MobileView : UserControl
     {
         var photos = Vm.Photos.Where(p => p.IsSelected).ToArray();
         if (photos.Length == 0) { Vm.Status = "Keep at least one photograph before exporting originals."; return; }
-        var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = "AlbumOriginals.zip" });
+        var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = "AlbumOriginals", DefaultExtension = "zip" });
         if (file is null) return;
         using (file)
         {
@@ -149,7 +168,7 @@ public partial class MobileView : UserControl
         if (files.Count == 0) return;
         using var file = files[0]; await using var input = await file.OpenReadAsync();
         var snapshot = await ReviewSnapshotService.ReadAsync(input);
-        int count = ReviewSnapshotService.Apply(snapshot, Vm.Photos, false); await Vm.SaveAsync();
+        int count = await Vm.ApplySnapshotAsync(snapshot);
         Vm.Status = $"Applied {count} matching reviews. Existing reviews and unmatched photographs preserved.";
     }
 }

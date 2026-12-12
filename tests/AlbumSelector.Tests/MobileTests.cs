@@ -89,6 +89,15 @@ public sealed class MobileTests
     {
         Assert.Equal(expected, new ProcessingPolicy().CanProcess(new(charging, battery, hot, lowMemory)));
     }
+    [Fact]
+    public async Task MalformedSnapshotCannotIntroduceNullReviewFields()
+    {
+        foreach (string json in new[] { "{\"Schema\":1,\"Reviews\":[null]}", "{\"Schema\":1,\"Reviews\":[{\"Id\":\"photo\",\"Category\":null,\"Tags\":\"\",\"Colour\":\"\"}]}" })
+        {
+            using var stream = new MemoryStream(System.Text.Encoding.UTF8.GetBytes(json));
+            await Assert.ThrowsAsync<InvalidDataException>(() => ReviewSnapshotService.ReadAsync(stream));
+        }
+    }
     [AvaloniaFact]
     public async Task MobileLayoutsRenderRealXamlInBothThemes()
     {
@@ -186,5 +195,28 @@ public sealed class MobileTests
             Assert.All(vm.Photos, p => Assert.False(p.IsRejected));
         }
         Directory.Delete(directory, true);
+    }
+    [Fact]
+    public async Task PrivateStagingResolvesSandboxAliasWithoutRelaxingUserExportLinkChecks()
+    {
+        string directory = Path.Combine(Path.GetTempPath(), "AlbumSelector-staging-" + Guid.NewGuid().ToString("N"));
+        string physical = Path.Combine(directory, "physical"), alias = Path.Combine(directory, "alias");
+        Directory.CreateDirectory(Path.Combine(physical, "cache"));
+        try
+        {
+            try { Directory.CreateSymbolicLink(alias, physical); }
+            catch (Exception e) when (e is UnauthorizedAccessException or IOException or PlatformNotSupportedException)
+            { Assert.Skip("This host does not permit creating the sandbox-alias integration fixture."); }
+            var photos = new[] { new Photo { RelativePath = "cat.jpg", Path = Path.Combine(directory, "cat.jpg") } };
+            var export = new ExportService();
+            await Assert.ThrowsAsync<IOException>(() => export.FilenameListAsync(Path.Combine(alias, "cache", "blocked.csv"), photos, new()));
+            string safe = Path.Combine(AppPaths.PhysicalDirectory(Path.Combine(alias, "cache")), "safe.csv");
+            await export.FilenameListAsync(safe, photos, new()); Assert.Contains("cat.jpg", await File.ReadAllTextAsync(safe));
+        }
+        finally
+        {
+            if (Directory.Exists(alias)) Directory.Delete(alias);
+            Directory.Delete(directory, true);
+        }
     }
 }

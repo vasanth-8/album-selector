@@ -14,7 +14,9 @@
     <RuntimeIdentifiers Condition="'$(RuntimeIdentifier)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
-    <ProjectReference Include="../AlbumSelector.Mobile/AlbumSelector.Mobile.csproj" />
+    <ProjectReference Include="../AlbumSelector.Mobile/AlbumSelector.Mobile.csproj" AdditionalProperties="ExternalMobileModels=true" />
     <PackageReference Include="Avalonia.Android" />
+    <AndroidAsset Include="../../models/*.onnx" Link="models/%(Filename)%(Extension)" />
+    <AndroidAsset Include="../../models/imagenet-labels.txt" Link="models/imagenet-labels.txt" />
   </ItemGroup>
 </Project>

@@ -12,7 +12,7 @@
      <Grid ColumnDefinitions="96,*,Auto" Margin="0,5">
       <m:MobileTile Width="88" Height="80"/>
       <StackPanel Grid.Column="1" Margin="8,0"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
-       <TextBlock Text="{Binding Category}" Opacity="0.7"/><TextBlock Text="{Binding Quality, StringFormat='Quality: {0:0.0}/100'}"/>
+       <TextBlock Text="{Binding Category}" Opacity="0.7"/><TextBlock Text="{Binding Quality, StringFormat='Quality: {0:0.0}/100'}" FontSize="12"/>
        <TextBlock Text="{Binding AnalysisReason}" TextWrapping="Wrap" MaxHeight="40" FontSize="11"/>
       </StackPanel>
       <CheckBox Grid.Column="2" IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="Keep" MinHeight="48"/>
@@ -21,9 +21,9 @@
    </ListBox>
    <ScrollViewer x:Name="Details" IsVisible="{Binding HasCurrent}" Grid.Row="1" MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="8" Margin="8">
-     <Grid ColumnDefinitions="*,*"><ScrollViewer HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxHeight="230">
+     <Grid ColumnDefinitions="*,*"><ScrollViewer x:Name="PreviewScroll" Grid.ColumnSpan="{Binding PreviewColumnSpan}" HorizontalScrollBarVisibility="Auto" VerticalScrollBarVisibility="Auto" MaxHeight="230">
       <LayoutTransformControl><LayoutTransformControl.LayoutTransform><ScaleTransform ScaleX="{Binding #Zoom.Value}" ScaleY="{Binding #Zoom.Value}"/></LayoutTransformControl.LayoutTransform>
-       <Image x:Name="MainPreview" Source="{Binding Preview}" MaxHeight="190" Stretch="Uniform"/>
+       <Image x:Name="MainPreview" Source="{Binding Preview}" MaxHeight="190" MaxWidth="{Binding #PreviewScroll.Viewport.Width}" Stretch="Uniform"/>
       </LayoutTransformControl>
      </ScrollViewer>
       <Image Grid.Column="1" Source="{Binding Comparison}" MaxHeight="190" Stretch="Uniform"/></Grid>
