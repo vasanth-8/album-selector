@@ -57,3 +57,5 @@ Photo selection goal in Settings is a reference number, such as 100. You can cho
 ## Current photograph
 A blue outline and Viewing badge identify the photo shown in the preview. Keep determines whether it belongs in the album and uses a separate gold indicator. Arrow-key navigation scrolls to the current photo; closing the large preview returns to that photo in the gallery.
 Settings now shows the installed version. Optional hardware/runtime details are under the collapsed Technical information section.
+
+The sidebar uses one scrollbar for navigation, Sources & folders and Categories. Scroll over folder names normally; Settings and Help remain fixed below the scroll area.

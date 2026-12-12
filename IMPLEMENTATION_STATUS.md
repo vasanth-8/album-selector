@@ -59,3 +59,5 @@ Sidebar navigation/categories scroll, Settings/Help stay above the footer, task 
 MainViewModel now synchronizes rows and visible items incrementally, refreshes affected review filters/sorts, and preserves unchanged thumbnail controls. ViewerWindow has a dark toolbar, Keep/counter and lazy virtualized FilmstripTile controls. PreviewNavigationTests cover actual Keep mouse input, focus-safe keys, filtered removal/undo, bitmap stability and 10,000-record virtualization. Photo selection goal is a reference count. See PREVIEW_REVIEW_VERIFICATION.md.
 
 Desktop 0.4.3: PhotoTile uses a separate current-photo ring/badge, and MainWindow coalesces current-photo scrolling. Settings has a version heading and lazy Technical information expander. CurrentPhotoTests exercise light/dark pointer behaviour, navigation/preview return and Settings. Full regression total: 200 passed.
+
+Desktop 0.4.4: SourceFolders uses an ItemsPresenter template without its own ScrollViewer or height cap. The outer sidebar owns vertical scrolling. SidebarScrollTests verify a 1,000-folder effective viewport, mouse-wheel input and folder selection.

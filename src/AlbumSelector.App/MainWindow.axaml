@@ -41,7 +41,13 @@
             <Button Content="✧   Best Shot Finder" Classes="nav" Click="BestShots" />
             <Button x:Name="GoogleDriveButton" Content="☁   Google Drive" Classes="nav" Click="ConnectDrive" />
             <TextBlock Text="SOURCES &amp; FOLDERS" Classes="label" Margin="14,20,0,8" />
-            <ListBox x:Name="SourceFolders" ItemsSource="{Binding Folders}" SelectedItem="{Binding CurrentFolder}" Background="Transparent" BorderThickness="0" FontSize="11" MaxHeight="180" ScrollViewer.HorizontalScrollBarVisibility="Disabled" ClipToBounds="True" />
+            <ListBox x:Name="SourceFolders" ItemsSource="{Binding Folders}" SelectedItem="{Binding CurrentFolder}" Background="Transparent" BorderThickness="0" FontSize="11">
+              <ListBox.Template>
+                <ControlTemplate>
+                  <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
+                </ControlTemplate>
+              </ListBox.Template>
+            </ListBox>
             <TextBlock Text="CATEGORIES" Classes="label" Margin="14,16,0,4" />
             <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding CurrentCategory}" HorizontalAlignment="Stretch" PlaceholderText="Filter by category" />
             <TextBox Text="{Binding CategoryInput}" PlaceholderText="New category name" />

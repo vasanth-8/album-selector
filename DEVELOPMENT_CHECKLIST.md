@@ -69,3 +69,8 @@ Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LI
 - [x] Mouse, checkbox and keyboard current-state synchronization.
 - [x] Auto-scroll on navigation/preview return with bounded tile realization.
 - [x] Verify light/dark behaviour and retain prior preview/Keep regression coverage.
+
+## Desktop 0.4.4
+- [x] Remove the nested folder scrollbar without hiding or truncating the folder list.
+- [x] Retain folder virtualization, filtering and wheel input through one sidebar scroll surface.
+- [x] Verify 1,000 folders, bottom category access and fixed Settings/Help links.

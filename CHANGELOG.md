@@ -1,5 +1,10 @@
 # Changelog
 
+## 0.4.4 — development desktop patch
+
+- Use one shared vertical scroll surface for sidebar navigation, folders and categories; remove the nested folder scrollbar and fixed folder viewport.
+- Retain virtualized folder items, folder filtering and mouse-wheel scrolling while Settings and Help stay fixed.
+
 ## 0.4.3 — development desktop patch
 
 - Rename the sidebar entry and window to Settings; show the installed version and keep technical information collapsed and lazily loaded.
