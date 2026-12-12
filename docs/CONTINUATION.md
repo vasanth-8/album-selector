@@ -21,3 +21,5 @@ Commands: setup.bat, test.bat, release.bat, verify_release.bat. Reports/logs are
 Batch exports now use CopyExportPlanner, PlannedCopyExporter and shared AlbumSelector.ExportUI controls (0.4.0/build 400). See docs/BATCH_COPY_CONFLICTS.md and new conflict tests. Browser/PWA export host remains absent. Rebuild affected packages and refresh source/manifest checksums after changes.
 
 Desktop 0.4.1 fixes are in MainWindow.axaml, HelpWindow.cs and GoogleDriveService.ReadConfigurationAsync. ShellLayoutTests cover the smaller layouts and in-app help. Installer execution for this patch was intentionally blocked by the existing user registration; do not remove that safeguard or reuse prior INSTALL_REPORT success as current evidence.
+
+Desktop 0.4.2 work is in MainViewModel.cs, ViewerWindow.cs and FilmstripTile.cs. Visible is now a live observable list and PhotoRow has stable observable photo membership. Do not reintroduce Rows.Clear for ordinary review updates. PreviewNavigationTests exercise actual routed input and survivor bitmap identity. Installer execution remains blocked to preserve the existing installation.

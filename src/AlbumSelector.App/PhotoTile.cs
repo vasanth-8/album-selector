@@ -18,6 +18,7 @@ public sealed class PhotoTile : UserControl
     private readonly TextBlock error = new() { Text = "Loading…", Opacity = .45, FontSize = 11, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
     private CancellationTokenSource? request;
     private Bitmap? bitmap;
+    private MainViewModel? owner;
     public PhotoTile()
     {
         MinWidth = 80; Margin = new Thickness(5); Focusable = true;
@@ -40,8 +41,10 @@ public sealed class PhotoTile : UserControl
         };
         DataContextChanged += (_, _) => { if (TopLevel.GetTopLevel(this) is not null) Load(); };
     }
-    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e) { base.OnAttachedToVisualTree(e); Load(); }
-    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e) { Release(); base.OnDetachedFromVisualTree(e); }
+    protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
+    { base.OnAttachedToVisualTree(e); owner = this.FindAncestorOfType<MainWindow>()?.ViewModel; if (owner is not null) owner.ThumbnailsInvalidated += Load; Load(); }
+    protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
+    { if (owner is not null) owner.ThumbnailsInvalidated -= Load; owner = null; Release(); base.OnDetachedFromVisualTree(e); }
     private void Release() { request?.Cancel(); request?.Dispose(); request = null; image.Source = null; bitmap?.Dispose(); bitmap = null; }
     private async void Load()
     {

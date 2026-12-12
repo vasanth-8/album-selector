@@ -226,7 +226,8 @@ public partial class MainWindow : Window
                 Spacing = 12,
                 Children =
         { new TextBlock { Text = "Appearance", FontSize = 20 }, theme, new TextBlock { Text = "Thumbnail workers (applies on next launch)" }, workers,
-            new TextBlock { Text = "Album selection target" }, target, clear, disconnect, backup, relocate,
+            new TextBlock { Text = "Photo selection goal" }, target,
+            new TextBlock { Text = "A reference count for your album. You can choose more or fewer photos; this does not limit selection or select photos automatically.", TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 12 }, clear, disconnect, backup, relocate,
             new TextBlock { Text = "Optional updates · GitHub Releases" }, repository, beta, update, updateStatus, openRelease,
             new TextBlock { Text = HardwareService.Diagnostics(), TextWrapping = Avalonia.Media.TextWrapping.Wrap, FontSize = 11 }, close }
             }

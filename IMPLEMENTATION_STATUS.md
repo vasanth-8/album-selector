@@ -54,3 +54,6 @@ Implemented pre-copy conflict inventories, reserved destination names, consolida
 
 ## Desktop 0.4.1
 Sidebar navigation/categories scroll, Settings/Help stay above the footer, task messages have their own footer row, and unconfigured Drive clicks open readable help and a local-folder action. The provider must still supply valid Google OAuth configuration. ShellLayoutTests exercise three sizes, the actual dialog/help flow and malformed setup data.
+
+## Desktop 0.4.2 preview/review
+MainViewModel now synchronizes rows and visible items incrementally, refreshes affected review filters/sorts, and preserves unchanged thumbnail controls. ViewerWindow has a dark toolbar, Keep/counter and lazy virtualized FilmstripTile controls. PreviewNavigationTests cover actual Keep mouse input, focus-safe keys, filtered removal/undo, bitmap stability and 10,000-record virtualization. Photo selection goal is a reference count. See PREVIEW_REVIEW_VERIFICATION.md.

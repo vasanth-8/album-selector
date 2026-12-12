@@ -28,7 +28,7 @@ if (Test-Path -LiteralPath $mobile) {
 foreach ($name in @('BUILD_REPORT.txt','TEST_REPORT.html','BENCHMARK_REPORT.md','THIRD_PARTY_LICENSES.txt','SOURCE_ARCHIVE_REPORT.txt','INSTALL_REPORT.txt')) {
     $source = Join-Path $root "release/$name"; if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination $target -Force }
 }
-foreach ($name in @('ANDROID_TEST_REPORT.md','WINDOWS_ARM64_REPORT.txt','dependency-audit.json','PACKAGE_SIZES.json','CONFLICT_BATCH_BENCHMARK.json','CONFLICT_EXAMPLE_REPORT.json','CONFLICT_ANDROID_TEST_REPORT.md','DESKTOP_PATCH_VERIFICATION.md')) {
+foreach ($name in @('ANDROID_TEST_REPORT.md','WINDOWS_ARM64_REPORT.txt','dependency-audit.json','PACKAGE_SIZES.json','CONFLICT_BATCH_BENCHMARK.json','CONFLICT_EXAMPLE_REPORT.json','CONFLICT_ANDROID_TEST_REPORT.md','DESKTOP_PATCH_VERIFICATION.md','PREVIEW_REVIEW_VERIFICATION.md')) {
     $source = Join-Path $root "artifacts/$name"; if (Test-Path -LiteralPath $source) { Copy-Item -LiteralPath $source -Destination $target -Force }
 }
 foreach ($name in @('KNOWN_LIMITATIONS.md','PRIVACY.md','SECURITY.md','CHANGELOG.md')) { Copy-Item -LiteralPath (Join-Path $root $name) -Destination $target -Force }
@@ -36,7 +36,7 @@ foreach ($name in @('PLATFORM_COMPATIBILITY.md','RELEASE_NOTES.md','RELEASE_CHEC
 New-Item -ItemType Directory -Force -Path (Join-Path $target 'images') | Out-Null
 Copy-Item -LiteralPath (Join-Path $root 'docs/images/conflict-review.png') -Destination (Join-Path $target 'images/conflict-review.png') -Force
 Copy-Item -LiteralPath (Join-Path $root 'docs/images/android-conflict-review.png') -Destination (Join-Path $target 'images/android-conflict-review.png') -Force
-foreach ($name in @('desktop-shell-fix.png','drive-setup-help.png')) {
+foreach ($name in @('desktop-shell-fix.png','drive-setup-help.png','preview-photographs.png','preview-filmstrip.png')) {
     Copy-Item -LiteralPath (Join-Path $root "docs/images/$name") -Destination (Join-Path $target "images/$name") -Force
 }
 & (Join-Path $PSScriptRoot 'New-ReleaseManifest.ps1') -Directory $target

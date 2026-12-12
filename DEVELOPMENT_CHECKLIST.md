@@ -54,3 +54,11 @@ Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LI
 - [x] Explain missing/invalid provider Google Drive configuration in-app, with local-folder and built-in-help actions.
 - [x] Test layout bounds at 1040×640, 1280×720 and 1440×900; exercise actual Drive/help button flow.
 - [ ] Supply and live-validate app-owned Google OAuth configuration (external provider requirement).
+
+## Desktop 0.4.2 preview and review
+- [x] Preserve unchanged gallery row/tile/bitmap instances when Keep changes.
+- [x] Refresh only affected filters/sorts and remove row-wide highlight pulses.
+- [x] Add readable preview navigation, synchronized Keep, photo counter and lazy virtualized filmstrip.
+- [x] Route keyboard input before child focus navigation; keep current preview in view.
+- [x] Verify actual mouse/key events, filtered removal/undo, photographic renders and 10,000-record virtualization.
+- [x] Explain the photo selection goal as guidance rather than a cap.

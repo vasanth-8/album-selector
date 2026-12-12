@@ -13,7 +13,12 @@ public sealed record FolderItem(string SourceId, string RelativePath, string Lab
 {
     public override string ToString() => Label;
 }
-public sealed record PhotoRow(IReadOnlyList<Photo> Photos);
+public sealed class PhotoRow(IEnumerable<Photo> photos, int columnCount = 4) : ObservableObject
+{
+    public ObservableCollection<Photo> Photos { get; } = new(photos);
+    private int columns = columnCount;
+    public int Columns { get => columns; set => SetProperty(ref columns, value); }
+}
 public sealed record ReviewSnapshot(Photo Photo, bool Selected, bool Favourite, bool Rejected, int Rating, string Category, string Tags, string Colour, long Order, bool BestShotOverride)
 {
     public static ReviewSnapshot Capture(Photo p) => new(p, p.IsSelected, p.IsFavourite, p.IsRejected, p.Rating, p.Category, p.Tags, p.Colour, p.SelectionOrder, p.BestShotOverride);
@@ -44,7 +49,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<FolderItem> Folders { get; } = [];
     public ObservableCollection<PhotoSource> Sources { get; } = [];
     public ObservableCollection<string> Categories { get; } = [];
-    public IReadOnlyList<Photo> Visible { get; private set; } = [];
+    public ObservableCollection<Photo> Visible { get; } = [];
+    public bool IsRefreshingView { get; private set; }
+    public event Action? ViewRefreshed;
     public IReadOnlyList<Photo> All => all;
     public string[] Filters { get; } = ["All photos", "Selected", "Unselected", "Favourites", "Rejected", "4+ stars", "Duplicates", "Similar groups"];
     public string[] Sorts { get; } = ["Filename", "Capture date", "Modified date", "Size", "Rating", "Selection order", "Category", "Quality"];
@@ -66,6 +73,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string categoryInput = "";
     [ObservableProperty] private int columns = 4;
     public event Action? PreviewChanged;
+    public event Action? ThumbnailsInvalidated;
 
     public MainViewModel(UserPreferences? preferences = null)
     {
@@ -126,7 +134,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 return items;
             }, ct);
             if (existing is null) Sources.Add(source);
-            var known = all.ToDictionary(p => p.Id);
+            var known = all.ToDictionary(p => p.Id); bool reloadPreview = false;
             foreach (var p in scanned)
             {
                 if (!known.TryGetValue(p.Id, out var old)) { all.Add(p); Attach(p); continue; }
@@ -134,9 +142,14 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 {
                     old.ModifiedUtc = p.ModifiedUtc; old.Size = p.Size; old.ContentHash = null;
                     old.DuplicateGroup = null; old.SimilarGroup = null; old.Quality = null;
+                    old.Width = old.Height = 0; old.Camera = p.Camera; old.CaptureUtc = p.CaptureUtc;
+                    if (ReferenceEquals(Current, old)) reloadPreview = true;
                 }
             }
-            BuildFolders(); RefreshView(); Status = $"Scanned {scanned.Count:N0} photographs in {source.Name}. Selections preserved.";
+            BuildFolders(); RefreshView();
+            if (existing is not null) ThumbnailsInvalidated?.Invoke();
+            if (reloadPreview) LoadPreview(Current);
+            Status = $"Scanned {scanned.Count:N0} photographs in {source.Name}. Selections preserved.";
         });
     }
 
@@ -172,13 +185,26 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         }
         last[p.Id] = ReviewSnapshot.Capture(p); dirty.Add(p); SaveStatus = "Saving…";
         autosave.Start();
-        UpdateCounts(); RefreshCategories();
-        if (!suppressHistory && filter != "All photos" && !refreshQueued)
+        if (suppressHistory) return;
+        UpdateCounts(); if (e.PropertyName == nameof(Photo.Category)) RefreshCategories();
+        if (AffectsView(e.PropertyName) && !refreshQueued)
         {
             refreshQueued = true;
             Dispatcher.UIThread.Post(() => { refreshQueued = false; RefreshView(); });
         }
     }
+
+    private bool AffectsView(string? property) => property switch
+    {
+        nameof(Photo.IsSelected) => filter is "Selected" or "Unselected" || Sort == "Selection order",
+        nameof(Photo.IsFavourite) => filter == "Favourites",
+        nameof(Photo.IsRejected) => filter == "Rejected",
+        nameof(Photo.Rating) => filter == "4+ stars" || Sort == "Rating",
+        nameof(Photo.Category) => CurrentCategory is not null || Sort == "Category" || !string.IsNullOrWhiteSpace(Search),
+        nameof(Photo.Tags) => !string.IsNullOrWhiteSpace(Search),
+        nameof(Photo.SelectionOrder) => Sort == "Selection order",
+        _ => false
+    };
 
     private static void TrimHistory(Stack<ReviewSnapshot[]> history)
     {
@@ -247,7 +273,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public void Navigate(int delta)
     {
         if (Visible.Count == 0) return;
-        int index = Current is null ? -1 : Visible.ToList().IndexOf(Current);
+        int index = Current is null ? -1 : Visible.IndexOf(Current);
         Current = Visible[Math.Clamp(index + delta, 0, Visible.Count - 1)];
     }
     public void ToggleCurrent() { if (Current is not null) Current.IsSelected = !Current.IsSelected; }
@@ -322,23 +348,54 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             _ => query.OrderBy(p => p.Name, NaturalComparer.Instance)
         };
         if (Descending) query = query.Reverse();
-        Visible = query.ToArray(); Rows.Clear(); int width = Math.Clamp(Columns, 2, 6);
-        foreach (var row in Visible.Chunk(width)) Rows.Add(new(row));
+        var next = query.ToArray(); int width = Math.Clamp(Columns, 2, 6);
+        var focused = Current; int focusedIndex = focused is null ? -1 : Visible.IndexOf(focused);
+        IsRefreshingView = true;
+        try
+        {
+            Synchronize(Visible, next);
+            int count = (next.Length + width - 1) / width;
+            for (int i = 0; i < count; i++)
+            {
+                var photos = next.Skip(i * width).Take(width).ToArray();
+                if (i < Rows.Count) { Rows[i].Columns = width; Synchronize(Rows[i].Photos, photos); }
+                else Rows.Add(new(photos, width));
+            }
+            while (Rows.Count > count) Rows.RemoveAt(Rows.Count - 1);
+            if (focused is not null && !Visible.Contains(focused)) Current = Visible.Count == 0 ? null : Visible[Math.Clamp(focusedIndex, 0, Visible.Count - 1)];
+        }
+        finally { IsRefreshingView = false; }
         RefreshCategories(); UpdateCounts(); OnPropertyChanged(nameof(IsEmpty));
+        ViewRefreshed?.Invoke();
+    }
+
+    private static void Synchronize<T>(ObservableCollection<T> items, IReadOnlyList<T> next) where T : class
+    {
+        if (items.SequenceEqual(next)) return;
+        var retained = next.ToHashSet();
+        for (int i = items.Count - 1; i >= 0; i--) if (!retained.Contains(items[i])) items.RemoveAt(i);
+        for (int i = 0; i < next.Count; i++)
+        {
+            if (i >= items.Count) { items.Add(next[i]); continue; }
+            if (ReferenceEquals(items[i], next[i])) continue;
+            int old = items.IndexOf(next[i]);
+            if (old >= 0) items.Move(old, i); else items.Insert(i, next[i]);
+        }
+        while (items.Count > next.Count) items.RemoveAt(items.Count - 1);
     }
     public bool IsEmpty => Visible.Count == 0;
     private void UpdateCounts()
     {
         int selected = all.Count(p => p.IsSelected);
         Counts = $"{all.Count:N0} photographs  ·  {Visible.Count:N0} visible";
-        SelectionSummary = $"{selected:N0} selected  ·  {all.Where(p => p.IsSelected).Sum(p => p.Size) / 1048576d:N1} MB  ·  target {Preferences.SelectionTarget}";
+        SelectionSummary = $"{selected:N0} selected  ·  {all.Where(p => p.IsSelected).Sum(p => p.Size) / 1048576d:N1} MB  ·  goal {Preferences.SelectionTarget}";
     }
 
     private async void LoadPreview(Photo? p)
     {
         previewRequest?.Cancel(); previewRequest?.Dispose(); previewRequest = new(); var ct = previewRequest.Token;
         var oldPreview = Preview; Preview = null; PreviewChanged?.Invoke(); oldPreview?.Dispose();
-        if (p is null) return;
+        if (p is null) { PreviewStatus = "Select a photograph to inspect it"; return; }
         PreviewStatus = "Loading preview…";
         try
         {

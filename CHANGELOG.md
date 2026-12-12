@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.2 — development desktop patch
+
+- Keep gallery rows and surviving thumbnail bitmaps stable during review changes; refresh only filters/sorts affected by the changed field.
+- Remove row-wide hover/selection highlighting from gallery layout containers.
+- Make large-preview controls readable with a consistent dark theme, explicit previous/next actions, Keep checkbox and current-photo counter.
+- Add a lazy, virtualized bottom filmstrip with synchronized selection and selection badges.
+- Handle preview navigation keys before child-control focus navigation; preserve Fit/zoom/pan/full-screen controls.
+- Clarify Photo selection goal as a reference count rather than a selection limit or automatic picker.
+
 ## 0.4.1 — development desktop patch
 
 - Keep Settings and Help inside the sidebar at smaller window sizes; scroll navigation/categories and constrain splitters.
