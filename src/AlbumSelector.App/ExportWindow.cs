@@ -18,18 +18,25 @@ public sealed class ExportWindow : Window
         var photos = vm.All.Where(p => p.IsSelected).OrderBy(p => p.SelectionOrder).ToArray();
         var mode = new ComboBox { ItemsSource = Enum.GetValues<CategoryMode>(), SelectedItem = CategoryMode.Hierarchy, HorizontalAlignment = HorizontalAlignment.Stretch };
         var originalMode = new ComboBox { ItemsSource = Enum.GetValues<CategoryMode>(), SelectedItem = CategoryMode.Hierarchy, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var groupList = new CheckBox { Name = "GroupFilenameList", Content = "Group filename list by category", IsChecked = false };
+        var categoryFolders = new CheckBox { Name = "OrganiseExportFolders", Content = "Organise copied photographs into category folders", IsChecked = false };
+        var detailed = new CheckBox { Name = "IncludeExportMetadata", Content = "Include detailed metadata (source, path, size, rating and tags)", IsChecked = false };
+        mode.IsEnabled = originalMode.IsEnabled = false;
         var depth = new NumericUpDown { Value = 2, Minimum = 1, Maximum = 32 };
         var format = new ComboBox { ItemsSource = new[] { "CSV", "TXT", "XLSX", "JSON", "PDF" }, SelectedIndex = 0 };
         var conflicts = new CopyConflictSettings();
         var previewCopy = new Button { Content = "Review all destination filenames before copying" };
         var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
-        CategoryOptions Options(ComboBox box) => new((CategoryMode)(box.SelectedItem ?? CategoryMode.Hierarchy), (int)(depth.Value ?? 2));
+        CategoryOptions Options(ComboBox box) => new((ReferenceEquals(box, originalMode) ? categoryFolders.IsChecked : groupList.IsChecked) == true
+            ? (CategoryMode)(box.SelectedItem ?? CategoryMode.Hierarchy) : CategoryMode.Flat, (int)(depth.Value ?? 2));
         void Update()
         {
             var options = Options(originalMode);
             preview.Text = string.Join('\n', photos.GroupBy(p => CategoryMapper.Map(p, options)).Take(14).Select(g => $"{(g.Key.Length == 0 ? "(destination root)" : g.Key)}   ·   {g.Count()} photos   ·   {g.Sum(p => p.Size) / 1048576d:0.0} MB"));
         }
         originalMode.SelectionChanged += (_, _) => Update(); depth.ValueChanged += (_, _) => Update(); Update();
+        categoryFolders.IsCheckedChanged += (_, _) => { originalMode.IsEnabled = categoryFolders.IsChecked == true; Update(); };
+        groupList.IsCheckedChanged += (_, _) => mode.IsEnabled = groupList.IsChecked == true;
         var list = new Button { Content = "Export filename list", Classes = { "accent" } };
         var originals = new Button { Content = "Copy original photographs" };
         var contact = new Button { Content = "Export PDF contact sheet" };
@@ -51,7 +58,8 @@ public sealed class ExportWindow : Window
             var output = await StorageProvider.SaveFilePickerAsync(new() { Title = "Export filename list", SuggestedFileName = "Album-selection." + ext, DefaultExtension = ext, FileTypeChoices = [new(ext.ToUpperInvariant()) { Patterns = ["*." + ext] }] });
             if (output?.TryGetLocalPath() is not { } path) return;
             var options = Options(mode);
-            await Run(async ct => { await new ExportService().FilenameListAsync(path, photos, options, ct); progress.Text = $"Exported {photos.Length} filenames to {path}"; });
+            bool includeMetadata = detailed.IsChecked == true;
+            await Run(async ct => { await new ExportService().FilenameListAsync(path, photos, options, ct, includeMetadata); progress.Text = $"Exported {photos.Length} filenames to {path}"; });
         };
         async Task CopySelectedAsync(bool forcePreview)
         {
@@ -104,7 +112,7 @@ public sealed class ExportWindow : Window
                 Spacing = 12,
                 Children =
         { new TextBlock { Text = "Ready for the next chapter.", FontSize = 25 }, new TextBlock { Text = $"{photos.Length:N0} selected photographs · {photos.Sum(p => p.Size) / 1048576d:N1} MB", Opacity = .65 },
-          new TextBlock { Text = "Filename-list categories" }, mode, new TextBlock { Text = "Original-photo categories (independent)" }, originalMode,
+          groupList, mode, detailed, categoryFolders, originalMode,
           new TextBlock { Text = "Folder depth for Depth mode" }, depth, new TextBlock { Text = "Destination category preview", FontSize = 11 }, preview,
           new Expander { Header = "Copy conflict settings and presets", Content = conflicts }, previewCopy,
           new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { format, list } }, originals, contact, progress, cancel }

@@ -23,7 +23,10 @@ public sealed class ExportService
         [CategoryMapper.Map(p, options), p.Name, p.RelativePath, p.SourceName, p.Size.ToString(CultureInfo.InvariantCulture), p.Rating.ToString(), p.Tags];
     private static readonly string[] Headers = ["Category", "Filename", "Relative path", "Source", "Bytes", "Rating", "Tags"];
 
-    public async Task FilenameListAsync(string destination, IReadOnlyList<Photo> photos, CategoryOptions options, CancellationToken ct = default)
+    private static string[] ReportHeaders(CategoryOptions options, bool detailed) => detailed ? Headers : options.Mode == CategoryMode.Flat ? ["Filename"] : ["Category", "Filename"];
+    private static string[] ReportValues(Photo photo, CategoryOptions options, bool detailed) => detailed ? Values(photo, options) : options.Mode == CategoryMode.Flat ? [photo.Name] : [CategoryMapper.Map(photo, options), photo.Name];
+
+    public async Task FilenameListAsync(string destination, IReadOnlyList<Photo> photos, CategoryOptions options, CancellationToken ct = default, bool includeMetadata = true)
     {
         RejectSourceDestination(destination, photos);
         if (File.Exists(destination)) throw new IOException("This output already exists. Choose a new filename.");
@@ -32,9 +35,15 @@ public sealed class ExportService
         {
             switch (Path.GetExtension(destination).ToLowerInvariant())
             {
-                case ".xlsx": await Task.Run(() => WriteExcel(temp, photos, options, ct), ct); break;
+                case ".xlsx": await Task.Run(() => WriteExcel(temp, photos, options, ct, includeMetadata), ct); break;
                 case ".pdf": await Task.Run(() => WritePdf(temp, photos, options, false, ct), ct); break;
                 case ".json":
+                    if (!includeMetadata)
+                    {
+                        await using var simple = File.Create(temp);
+                        await JsonSerializer.SerializeAsync(simple, new { version = 1, photos = photos.Select(p => ReportHeaders(options, false).Zip(ReportValues(p, options, false)).ToDictionary(pair => pair.First, pair => pair.Second)) }, cancellationToken: ct);
+                        break;
+                    }
                     await using (var output = File.Create(temp))
                         await JsonSerializer.SerializeAsync(output, new { version = 1, exportedUtc = DateTime.UtcNow, photos = photos.Select(p => new { p.Id, p.Name, p.RelativePath, p.SourceName, p.DriveId, p.SelectionOrder, category = CategoryMapper.Map(p, options), p.Rating, p.Tags }) }, cancellationToken: ct);
                     break;
@@ -43,16 +52,16 @@ public sealed class ExportService
                     await using (var writer = new StreamWriter(temp, false, new UTF8Encoding(true)))
                     {
                         bool csv = Path.GetExtension(destination).Equals(".csv", StringComparison.OrdinalIgnoreCase);
-                        if (csv) await writer.WriteLineAsync(string.Join(',', Headers.Select(CsvCell)));
+                        if (csv) await writer.WriteLineAsync(string.Join(',', ReportHeaders(options, includeMetadata).Select(CsvCell)));
                         string? previous = null;
                         foreach (var p in photos)
                         {
                             ct.ThrowIfCancellationRequested();
                             string category = CategoryMapper.Map(p, options);
-                            if (csv) await writer.WriteLineAsync(string.Join(',', Values(p, options).Select(CsvCell)));
+                            if (csv) await writer.WriteLineAsync(string.Join(',', ReportValues(p, options, includeMetadata).Select(CsvCell)));
                             else
                             {
-                                if (category != previous) { await writer.WriteLineAsync($"\n[{(category.Length == 0 ? "Selected" : category)}]"); previous = category; }
+                                if (category != previous && (includeMetadata || category.Length > 0)) { await writer.WriteLineAsync($"\n[{(category.Length == 0 ? "Selected" : category)}]"); previous = category; }
                                 await writer.WriteLineAsync(p.Name);
                             }
                         }
@@ -97,7 +106,7 @@ public sealed class ExportService
         return candidate;
     }
 
-    private static void WriteExcel(string path, IReadOnlyList<Photo> photos, CategoryOptions options, CancellationToken ct)
+    private static void WriteExcel(string path, IReadOnlyList<Photo> photos, CategoryOptions options, CancellationToken ct, bool includeMetadata = true)
     {
         using var doc = SpreadsheetDocument.Create(path, SpreadsheetDocumentType.Workbook);
         var wb = doc.AddWorkbookPart(); wb.Workbook = new Workbook();
@@ -123,13 +132,14 @@ public sealed class ExportService
                     foreach (var value in row) writer.WriteElement(new Cell(new InlineString(new Text(value) { Space = SpaceProcessingModeValues.Preserve })) { DataType = CellValues.InlineString });
                     writer.WriteEndElement();
                 }
-                writer.WriteEndElement(); writer.WriteElement(new AutoFilter { Reference = "A1:G1" }); writer.WriteEndElement();
+                writer.WriteEndElement(); writer.WriteElement(new AutoFilter { Reference = $"A1:{(char)('A' + ReportHeaders(options, includeMetadata).Length - 1)}1" }); writer.WriteEndElement();
             }
             sheets.Append(new Sheet { Id = wb.GetIdOfPart(part), SheetId = ++id, Name = name });
         }
         var groups = photos.GroupBy(p => CategoryMapper.Map(p, options)).ToArray();
-        AddSheet("Summary", new[] { new[] { "Category", "Count" } }.Concat(groups.Select(g => new[] { g.Key, g.Count().ToString() })));
-        foreach (var group in groups) AddSheet(group.Key, new[] { Headers }.Concat(group.Select(p => Values(p, options))));
+        if (includeMetadata || options.Mode != CategoryMode.Flat)
+            AddSheet("Summary", new[] { new[] { "Category", "Count" } }.Concat(groups.Select(g => new[] { g.Key, g.Count().ToString() })));
+        foreach (var group in groups) AddSheet(group.Key, new[] { ReportHeaders(options, includeMetadata) }.Concat(group.Select(p => ReportValues(p, options, includeMetadata))));
         wb.Workbook.Save();
     }
 

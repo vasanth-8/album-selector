@@ -61,3 +61,9 @@ A blue outline and Viewing badge identify the photo shown in the preview. Keep d
 Settings now shows the installed version. Optional hardware/runtime details are under the collapsed Technical information section.
 
 The sidebar uses one scrollbar for navigation, Sources & folders and Categories. Scroll over folder names normally; Settings and Help remain fixed below the scroll area.
+
+## Simple exports
+
+Filename lists now default to filenames only. Enable Group filename list by category to include category grouping, or Include detailed metadata to retain the detailed CSV/XLSX/JSON report fields. TXT/PDF remain filename-oriented formats.
+
+For original copies, Organise copied photographs into category folders is a separate checkbox. Unchecked copies into the chosen destination root; checked uses the selected category strategy. The destination preview and batch conflict scan use this setting before any originals are copied. Originals remain unchanged.
