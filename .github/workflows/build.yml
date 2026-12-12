@@ -32,10 +32,14 @@ jobs:
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- assets .
       - run: dotnet test AlbumSelector.sln -c Release --logger trx --results-directory artifacts/test-results
       - run: dotnet format whitespace AlbumSelector.sln --verify-no-changes --no-restore
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- conflictdemo .
       - uses: actions/upload-artifact@v4
         if: always()
         with:
           name: validation-${{ matrix.os }}
           path: |
             artifacts/test-results
+            artifacts/CONFLICT_REVIEW.png
+            artifacts/CONFLICT_EXAMPLE_REPORT.json
+            artifacts/conflict-examples
           retention-days: 7

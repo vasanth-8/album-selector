@@ -6,11 +6,11 @@ Album Selector is a local-first application for reviewing photographs, choosing 
 
 Built with **C#, .NET 10, Avalonia UI, SQLite, SkiaSharp, and local ONNX inference**. Original photographs are never edited or deleted.
 
-**Status: development build 0.3.0.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
+**Status: development build 0.4.0.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
 
 ## Mobile and downloads
 
-No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.3.0/` folder; generated assets are excluded from Git.
+No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.0/` folder; generated assets are excluded from Git.
 
 | Platform | Availability |
 |---|---|
@@ -56,7 +56,7 @@ Actual Android API 36 emulator capture, using licensed cat and portrait fixtures
 - Back up projects and reconnect moved source folders by relative path.
 - Find exact duplicates with SHA-256 content hashes.
 - Export selected filenames as CSV, TXT, JSON, XLSX, or PDF, including category worksheets and local PDF contact sheets.
-- Copy selected originals with checksum verification and unique names for destination conflicts.
+- Plan selected-original exports before copying, resolve conflicts in one batch dialog, apply per-photo overrides, and export verified copies with an accurate manifest. [Batch conflict guide](docs/BATCH_COPY_CONFLICTS.md).
 - Analyse human, non-human, mixed and standalone photographs with four Best Shot modes, configurable weights, explanations, ranked groups, side-by-side review and persistent manual recommendations.
 
 JPEG, PNG, WebP, and all eight EXIF orientation cases have synthetic test coverage. Other scanned extensions do not imply verified decoder support. Best Shot has actual CPU/DirectML checks and a small licensed photographic regression set; broad accuracy, complete Google Drive integration, NPU coverage and native macOS/Linux validation remain unfinished. See the [Best Shot guide](docs/BEST_SHOT_FINDER.md).

@@ -92,7 +92,7 @@
       "albumselector.services": {
         "type": "Project",
         "dependencies": {
-          "AlbumSelector.Core": "[0.2.0, )",
+          "AlbumSelector.Core": "[0.4.0, )",
           "DocumentFormat.OpenXml": "[3.3.0, )",
           "MetadataExtractor": "[2.9.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",

@@ -7,12 +7,14 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Input.GestureRecognizers;
 using Avalonia.Input;
+using AlbumSelector.ExportUI;
 
 namespace AlbumSelector.Mobile;
 
 public partial class MobileView : UserControl
 {
     private MobileWorkspace Vm => (MobileWorkspace)DataContext!;
+    private CopyConflictOptions? copyOptions;
     public MobileView()
     {
         AvaloniaXamlLoader.Load(this);
@@ -91,8 +93,10 @@ public partial class MobileView : UserControl
         foreach (var preset in Enum.GetValues<ResourcePreset>()) Item("Performance: " + preset, () => { Vm.Policy = Vm.Policy with { Preset = preset }; Vm.SavePreferences(); return Task.CompletedTask; }, performance);
         Item("Toggle analysis only while charging", () => { Vm.Policy = Vm.Policy with { ChargingOnly = !Vm.Policy.ChargingOnly }; Vm.SavePreferences(); Vm.Status = "Analysis only while charging: " + Vm.Policy.ChargingOnly; return Task.CompletedTask; }, performance);
         var exports = Group("Export selected");
+        Item("Copy conflict settings and presets", async () => { var options = await CopyConflictDialogs.ConfigureAsync(this); if (options is not null) copyOptions = options; }, exports);
         foreach (string format in new[] { "csv", "txt", "json", "xlsx", "pdf" }) Item("Export selected: " + format, () => ExportAsync(format), exports);
         Item("Export selected originals as ZIP", ExportOriginalsAsync, exports);
+        Item("Preview original ZIP filenames", () => ExportOriginalsAsync(true), exports);
         var projects = Group("Review snapshots");
         Item("Export review snapshot", ExportSnapshotAsync, projects);
         Item("Import reviews (preserve existing)", ImportSnapshotAsync, projects);
@@ -149,18 +153,29 @@ public partial class MobileView : UserControl
         using (file) { await using var output = await file.OpenWriteAsync(); await ReviewSnapshotService.WriteAsync(output, Vm.Photos); }
         Vm.Status = "Metadata snapshot exported without paths, credentials, originals or face data.";
     }
-    private async Task ExportOriginalsAsync()
+    private Task ExportOriginalsAsync() => ExportOriginalsAsync(false);
+    private async Task ExportOriginalsAsync(bool forcePreview)
     {
         var photos = Vm.Photos.Where(p => p.IsSelected).ToArray();
         if (photos.Length == 0) { Vm.Status = "Keep at least one photograph before exporting originals."; return; }
+        var snapshot = photos.Select(p => CopySource.From(p).ToPhoto()).ToArray();
+        Task<CopyExportPlan> Plan(CopyConflictOptions options, IReadOnlyDictionary<string, CopyConflictOverride>? overrides = null) =>
+            Task.Run(() => CopyExportPlanner.PlanAsync("Photos", snapshot, new(CategoryMode.Manual), options, overrides, archive: true));
+        var plan = await Plan(copyOptions ?? CopyExportPreferences.Load().Defaults);
+        if (forcePreview || plan.RequiresReview)
+        {
+            var reviewed = await CopyConflictDialogs.ReviewAsync(this, plan, (options, overrides) => Plan(options, overrides));
+            if (reviewed is null) { Vm.Status = "Original export cancelled before copying."; return; }
+            plan = reviewed;
+        }
         var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { SuggestedFileName = "AlbumOriginals", DefaultExtension = "zip" });
         if (file is null) return;
         using (file)
         {
             await using var output = await file.OpenWriteAsync();
-            await OriginalZipExporter.ExportAsync(output, photos, new LocalPhotoSource(), new(CategoryMode.Manual));
+            var report = await OriginalZipExporter.ExportPlannedAsync(output, plan, new LocalPhotoSource(), (entry, _) => CopyConflictDialogs.AskAsync(this, entry));
+            Vm.Status = report.Summary + " Manifest is inside the ZIP.";
         }
-        Vm.Status = "Original-byte copies exported with category folders and SHA-256 summary.";
     }
     private async Task ImportSnapshotAsync()
     {

@@ -158,7 +158,7 @@ public sealed class MobileTests
             await File.WriteAllBytesAsync(path, bytes);
             var photos = new[] { new Photo { Path = path, RelativePath = "cat.jpg", Category = "../../Pets", Size = 4 },
                 new Photo { Path = path, RelativePath = "cat.jpg", Category = "../../Pets", Size = 4 } };
-            using var output = new MemoryStream(); await OriginalZipExporter.ExportAsync(output, photos, new LocalPhotoSource(), new(CategoryMode.Manual));
+            using var output = new MemoryStream(); await OriginalZipExporter.ExportAsync(output, photos, new LocalPhotoSource(), new(CategoryMode.Manual), conflicts: new() { Policy = FilenameConflictPolicy.KeepBoth });
             output.Position = 0; using var zip = new System.IO.Compression.ZipArchive(output);
             var originals = zip.Entries.Where(e => e.FullName.StartsWith("Photos/")).ToArray();
             Assert.Equal(2, originals.Length); Assert.NotEqual(originals[0].FullName, originals[1].FullName);

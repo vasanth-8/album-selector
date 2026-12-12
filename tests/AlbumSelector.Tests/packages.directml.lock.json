@@ -393,7 +393,8 @@
       "AlbumSelector": {
         "type": "Project",
         "dependencies": {
-          "AlbumSelector.Services": "[0.3.0, )",
+          "AlbumSelector.ExportUI": "[0.4.0, )",
+          "AlbumSelector.Services": "[0.4.0, )",
           "Avalonia": "[12.2.1, )",
           "Avalonia.Desktop": "[12.2.1, )",
           "Avalonia.Fonts.Inter": "[12.2.1, )",
@@ -406,10 +407,18 @@
           "CommunityToolkit.Mvvm": "[8.4.0, )"
         }
       },
+      "albumselector.exportui": {
+        "type": "Project",
+        "dependencies": {
+          "AlbumSelector.Services": "[0.4.0, )",
+          "Avalonia": "[12.2.1, )"
+        }
+      },
       "albumselector.mobile": {
         "type": "Project",
         "dependencies": {
-          "AlbumSelector.Services": "[0.3.0, )",
+          "AlbumSelector.ExportUI": "[0.4.0, )",
+          "AlbumSelector.Services": "[0.4.0, )",
           "Avalonia": "[12.2.1, )",
           "Avalonia.Fonts.Inter": "[12.2.1, )",
           "Avalonia.Themes.Fluent": "[12.2.1, )"
@@ -418,7 +427,7 @@
       "albumselector.services": {
         "type": "Project",
         "dependencies": {
-          "AlbumSelector.Core": "[0.3.0, )",
+          "AlbumSelector.Core": "[0.4.0, )",
           "DocumentFormat.OpenXml": "[3.3.0, )",
           "MetadataExtractor": "[2.9.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",

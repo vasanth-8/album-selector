@@ -1,6 +1,6 @@
-# Album Selector 0.3.0 — development
+# Album Selector 0.4.0 — development
 
-This version extends the working desktop app with a shared Avalonia mobile workspace and native Android/iOS entry points. It is not a stable release of the full requested specification.
+This version adds pre-export batch filename conflict planning, a consolidated review dialog, per-photo overrides, persisted policies/presets, safe runtime resolution and accurate manifests. Desktop folder copies and mobile ZIP exports share the planner. The browser/PWA host remains unimplemented. See BATCH_COPY_CONFLICTS.md. The previous milestone extends the working desktop app with a shared Avalonia mobile workspace and native Android/iOS entry points. It is not a stable release of the full requested specification.
 
 New: phone/tablet layouts, system/light/dark themes, virtualized mobile thumbnails, stream-based private photo imports, SQLite review saves, the shared four-mode Best Shot pipeline, ranking and recommendations, manual overrides, comparison/zoom, configurable quality weights, selected-filename exports and original ZIP exports. Explicit review snapshots omit paths, tokens, originals and face data. Android resource checks gate analysis using battery, thermal and memory conditions.
 

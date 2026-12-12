@@ -112,7 +112,7 @@ public class IntegrationTests
     {
         using var folder = new TestFolder(); var photo = folder.Image("Family/IMG1.jpg"); string output = folder.File("Output");
         byte[] before = await File.ReadAllBytesAsync(photo.Path);
-        var service = new ExportService(); var first = await service.CopyOriginalsAsync(output, [photo], new()); var second = await service.CopyOriginalsAsync(output, [photo], new());
+        var service = new ExportService(); var first = await service.CopyOriginalsAsync(output, [photo], new()); var second = await service.CopyOriginalsAsync(output, [photo], new(), conflicts: new() { Policy = FilenameConflictPolicy.KeepBoth });
         Assert.Null(first[0].Error); Assert.Null(second[0].Error); Assert.NotEqual(first[0].Destination, second[0].Destination);
         Assert.Equal(before, await File.ReadAllBytesAsync(first[0].Destination)); Assert.Equal(before, await File.ReadAllBytesAsync(photo.Path));
         Assert.Equal(File.GetLastWriteTimeUtc(photo.Path), File.GetLastWriteTimeUtc(first[0].Destination));
@@ -123,8 +123,8 @@ public class IntegrationTests
     public async Task ExportCannotReplaceOriginal()
     {
         using var folder = new TestFolder(); var p = folder.Image(); var before = await File.ReadAllBytesAsync(p.Path);
-        var report = await new ExportService().CopyOriginalsAsync(folder.Path, [p], new(CategoryMode.Flat));
-        Assert.NotNull(report[0].Error); Assert.Equal(before, await File.ReadAllBytesAsync(p.Path));
+        await Assert.ThrowsAsync<IOException>(() => new ExportService().CopyOriginalsAsync(folder.Path, [p], new(CategoryMode.Flat)));
+        Assert.Equal(before, await File.ReadAllBytesAsync(p.Path));
         await Assert.ThrowsAsync<IOException>(() => new ExportService().FilenameListAsync(p.Path, [p], new()));
     }
 

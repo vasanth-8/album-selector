@@ -43,3 +43,6 @@ Drive is not configured in this development distribution. A distributor must con
 
 ## Data and privacy
 On Windows, application preferences and recovery projects are under %LOCALAPPDATA%\AlbumSelector; disposable previews are in Cache. User-chosen projects remain where saved. Authentication persistence uses Windows DPAPI, tied to your account. Other platforms currently use session-only authentication. Face embeddings exist only in analysis memory; only group IDs, scores and review state are persisted. Originals are opened read-only. There is no analytics service or external AI upload.
+
+## Resolve copy conflicts before exporting
+Original-photo exports now scan selected and existing destination names before copying. AskOnce opens one batch dialog with a complete proposed filename list; Apply to All starts enabled. Use per-photo overrides, automatic policies, conflict presets or the optional individual-prompt mode. Overwrite requires separate explicit consent. Mobile ZIP exports use the same planner. See [Batch filename conflicts](BATCH_COPY_CONFLICTS.md) for policies, templates and manifest fields.

@@ -25,8 +25,9 @@ $notes = [regex]::Replace($notes, '^# Album Selector[^\r\n]*', "# Album Selector
 $notes += "`n`n## Generated package inventory`n`nBuild $($version.buildNumber); source commit $commit. Draft review required.`n`n| Package | Bytes | Signing |`n|---|---:|---|`n"
 foreach ($package in $packages) { $notes += "| $($package.filename) | $($package.size) | $($package.signing) |`n" }
 $notes | Set-Content -LiteralPath (Join-Path $directoryPath 'RELEASE_NOTES.md') -Encoding UTF8
-$lines = Get-ChildItem -LiteralPath $directoryPath -File | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object Name | ForEach-Object {
-    (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $_.Name
+$lines = Get-ChildItem -LiteralPath $directoryPath -File -Recurse | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object FullName | ForEach-Object {
+    $relative = $_.FullName.Substring($directoryPath.Length + 1).Replace('\','/')
+    (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $relative
 }
 [IO.File]::WriteAllText((Join-Path $directoryPath 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))
 Write-Host "Manifest and checksums: $directoryPath"

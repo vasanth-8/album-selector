@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <ProjectReference Include="../AlbumSelector.Services/AlbumSelector.Services.csproj" />
+    <PackageReference Include="Avalonia" />
+  </ItemGroup>
+</Project>

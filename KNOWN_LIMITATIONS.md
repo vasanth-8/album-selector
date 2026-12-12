@@ -1,4 +1,4 @@
-# Known limitations — 0.3.0 development build
+# Known limitations — 0.4.0 development build
 
 **The complete production application requested by the user is not finished.** The local workflow is implemented and tested; an engineering installer does not establish full mandatory acceptance. Continue from docs/CONTINUATION.md.
 
@@ -18,7 +18,7 @@
 - Filesystem watchers, added/removed/renamed reconciliation, drag/drop and individual-file sources. Explicit source relocation preserves unchanged relative paths; automatic rename matching is absent.
 - List/table views, Ctrl/Shift multi-focus, drag selection, configurable shortcuts, filmstrip/slideshow, synchronized pan, true full-resolution pixel inspection and complete onboarding/accessibility validation. Best Shot now has side-by-side display previews and shared zoom.
 - Category merge/reorder/removal, mapping presets, all filter/sort combinations, window/sidebar preferences, advanced resource settings and localisation infrastructure.
-- Export column/order/encoding/delimiter configuration, presets, combined guided outputs, editable destination trees, overwrite/ask/skip conflict modes, resume/retry controls and transfer-rate estimates. Original conflict policy is keep both; list outputs refuse existing files.
+- Export column/order/encoding/delimiter configuration, richer layout presets, combined guided outputs, editable destination trees, resume/retry controls and transfer-rate estimates remain incomplete. Original-photo exports now have batch AskOnce/KeepBoth/Skip/Overwrite/CompareHashes/AskIndividually policies, conflict defaults and presets, per-photo overrides and confirmed path previews. List outputs still refuse existing files.
 - Previous TXT/CSV/XLSX selection import/compare, export history/bookmarks, richer statistics, structured diagnostic export and complete recovery tooling. The schema-1 to schema-2 analysis/override migration is implemented and tested.
 - macOS ICNS/signing/notarisation, Linux AppImage/RPM, release signing and executed tagged-release CI.
 
@@ -41,3 +41,6 @@ Original exports preserve encoded bytes/embedded metadata and last-modified time
 
 The earlier desktop limitations above still apply.
 
+
+## Batch exports (0.4.0)
+Native desktop folder copies and native mobile ZIPs use shared planned conflict handling. Browser/PWA UI and browser filesystem adapters are absent. Existing mobile provider folders cannot be enumerated or overwritten through this ZIP-only adapter. Native Linux/macOS/iOS filesystem and physical-device checks remain pending. Hostile concurrent filesystem mutation is not a security boundary. See docs/BATCH_COPY_CONFLICTS.md.

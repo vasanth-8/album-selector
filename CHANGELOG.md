@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.0 — development
+
+- Plan original-photo exports before copying; detect selected and existing-destination conflicts and reserve all proposed names.
+- Add one batch review with per-photo overrides, automatic policies, explicit overwrite consent and optional individual prompting.
+- Share native desktop/mobile conflict controls, persisted defaults and named conflict presets; use the same plan for mobile ZIP exports.
+- Add numeric/category/source/template naming, destination naming probes, portable Unicode limits, runtime conflict handling and schema-2 manifests.
+- Add generated synthetic export examples and large-batch, integrity, race and UI regression tests. Browser/PWA and native iOS validation remain unavailable.
+
 ## 0.3.0 — development
 
 - Added shared mobile workspace, Avalonia Android/iOS entry points, phone/tablet layouts and stream imports.

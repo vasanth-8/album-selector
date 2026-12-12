@@ -1,6 +1,6 @@
 # Implementation status
 
-Development in progress, now version 0.2.0. This is not a completed production release. A functional local workflow and content-aware Best Shot Finder are implemented. Full original acceptance remains incomplete; see KNOWN_LIMITATIONS.md and docs/CONTINUATION.md.
+Development in progress, now version 0.4.0. This is not a completed production release. A functional local workflow and content-aware Best Shot Finder are implemented. Full original acceptance remains incomplete; see KNOWN_LIMITATIONS.md and docs/CONTINUATION.md.
 
 | Area | Status | Evidence / remaining work |
 |---|---|---|
@@ -48,3 +48,6 @@ Added native Android/iOS entry points alongside the preserved desktop solution. 
 
 Added central version/build metadata, Android packaging, iOS simulator/device build helpers, versioned release staging/manifests/checksums, native Unix package helpers and draft GitHub workflow. No remote is configured and no external publication is authorized or performed. Full production specification remains incomplete. See docs/PLATFORM_COMPATIBILITY.md and KNOWN_LIMITATIONS.md.
 
+
+## Batch copy conflicts — 0.4.0
+Implemented pre-copy conflict inventories, reserved destination names, consolidated review, per-photo overrides, explicit overwrite consent, automatic policies and optional individual prompting. Native folder and ZIP flows share naming/planning logic, preferences and conflict presets. Schema-2 manifests record confirmed and actual paths, hashes, status and runtime differences. CPU and DirectML full suites passed 181 tests, including 36 new conflict cases and headless native controls. The final unchanged-preview Confirm state and three-photo ZIP export were also exercised on the API 36 emulator. A 2,000-file batch and six-source synthetic flat/hierarchy/ZIP examples were generated and reopened for integrity and preview checks. Browser/PWA host and browser filesystem adapters remain absent; native iOS/macOS/Linux validation is pending.

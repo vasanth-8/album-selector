@@ -37,3 +37,13 @@ Status is maintained in IMPLEMENTATION_STATUS.md. A release is not complete unti
 - [ ] Validate all acceptance criteria; document external blockers
 
 Unchecked mandatory areas remain release blockers, with explanations in KNOWN_LIMITATIONS.md. GPU/NPU, full codecs/Drive/AI evaluation, complete UX breadth, native platform testing and clean-machine acceptance are unfinished. The installed compiler reports non-commercial use only. No public release is claimed.
+
+## Batch filename conflicts — 0.4.0
+- [x] Preflight selected/existing destination collisions and reserve proposed paths.
+- [x] Consolidated batch preview, Apply to All, individual overrides and explicit overwrite consent.
+- [x] Automatic policies, optional individual prompts, naming templates, defaults and named conflict presets.
+- [x] Runtime conflict handling, hash verification, cancellation reports and original/actual filenames in manifests.
+- [x] Shared native desktop/mobile controls and planned ZIP exports.
+- [x] Real generated exports, dialog tests and 2,000-file conflict tests.
+- [ ] Browser/PWA host and browser filesystem adapter.
+- [ ] Native macOS/Linux/iOS and physical-device validation.

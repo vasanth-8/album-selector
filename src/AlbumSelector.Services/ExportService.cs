@@ -81,62 +81,14 @@ public sealed class ExportService
     }
 
     public async Task<IReadOnlyList<ExportEntry>> CopyOriginalsAsync(string destination, IReadOnlyList<Photo> photos, CategoryOptions options,
-        IProgress<ExportProgress>? progress = null, CancellationToken ct = default, IPhotoSource? remote = null)
+        IProgress<ExportProgress>? progress = null, CancellationToken ct = default, IPhotoSource? remote = null,
+        CopyConflictOptions? conflicts = null)
     {
-        var root = Path.GetFullPath(destination);
-        RejectReparseAncestors(root);
-        Directory.CreateDirectory(root);
-        var drive = new DriveInfo(Path.GetPathRoot(root)!);
-        if (drive.IsReady && drive.AvailableFreeSpace < photos.Sum(p => p.Size)) throw new IOException("The destination has insufficient free space.");
-        var report = new List<ExportEntry>();
-        foreach (var p in photos)
-        {
-            ct.ThrowIfCancellationRequested();
-            string folder = Path.Combine(root, CategoryMapper.Map(p, options).Replace('/', Path.DirectorySeparatorChar));
-            string target = Path.Combine(folder, CategoryMapper.SafeSegment(p.Name));
-            string? partial = null;
-            try
-            {
-                RejectSourceDestination(target, photos);
-                Directory.CreateDirectory(folder);
-                target = UniquePath(target);
-                partial = target + "." + Guid.NewGuid().ToString("N") + ".partial";
-                await using var source = p.DriveId is null ? await new LocalPhotoSource().OpenOriginalAsync(p, ct) :
-                    remote is not null ? await remote.OpenOriginalAsync(p, ct) : throw new IOException("Reconnect Google Drive before exporting this original.");
-                byte[] hash;
-                using (var sha = IncrementalHash.CreateHash(HashAlgorithmName.SHA256))
-                {
-                    await using var output = new FileStream(partial, FileMode.CreateNew, FileAccess.Write, FileShare.None, 131072, FileOptions.Asynchronous);
-                    var buffer = System.Buffers.ArrayPool<byte>.Shared.Rent(131072);
-                    try
-                    {
-                        int read;
-                        while ((read = await source.ReadAsync(buffer, ct)) != 0)
-                        { sha.AppendData(buffer.AsSpan(0, read)); await output.WriteAsync(buffer.AsMemory(0, read), ct); }
-                    }
-                    finally { System.Buffers.ArrayPool<byte>.Shared.Return(buffer); }
-                    await output.FlushAsync(ct);
-                    output.Flush(true);
-                    hash = sha.GetHashAndReset();
-                }
-                await using (var verification = File.OpenRead(partial))
-                {
-                    var actualHash = await SHA256.HashDataAsync(verification, ct);
-                    if (!hash.SequenceEqual(actualHash)) throw new IOException("Export checksum verification failed.");
-                }
-                if (p.Size > 0 && new FileInfo(partial).Length != p.Size) throw new IOException("Source size changed or download is incomplete. Rescan before retrying.");
-                File.SetLastWriteTimeUtc(partial, p.ModifiedUtc);
-                File.Move(partial, target, false);
-                report.Add(new(p.Id, target, "Copied and SHA-256 verified"));
-            }
-            catch (Exception e) when (e is IOException or UnauthorizedAccessException or HttpRequestException)
-            { report.Add(new(p.Id, target, "Failed", e.Message)); }
-            finally { if (partial is not null && File.Exists(partial)) File.Delete(partial); }
-            progress?.Report(new(report.Count, photos.Count, p.Name));
-        }
-        return report;
+        var plan = await CopyExportPlanner.PlanAsync(destination, photos, options, conflicts, remote: remote, ct: ct);
+        var report = await PlannedCopyExporter.ExecuteAsync(plan, remote, progress, ct: ct);
+        return report.Entries.Select(e => new ExportEntry(e.PhotoId, e.ActualDestination is null ? "" : Path.Combine(destination, e.ActualDestination),
+            e.Status, e.Error)).ToArray();
     }
-
     public static string UniquePath(string path)
     {
         string folder = Path.GetDirectoryName(path)!, stem = Path.GetFileNameWithoutExtension(path), ext = Path.GetExtension(path);

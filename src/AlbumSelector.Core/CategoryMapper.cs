@@ -31,6 +31,12 @@ public static class CategoryMapper
         var stem = result.Split('.')[0].ToUpperInvariant();
         if (stem is "CON" or "PRN" or "AUX" or "NUL" ||
             (stem.Length == 4 && (stem.StartsWith("COM") || stem.StartsWith("LPT")) && char.IsAsciiDigit(stem[3]))) result = "_" + result;
-        return result.Length <= 120 ? result : result[..120];
+        var safe = new System.Text.StringBuilder(); int bytes = 0;
+        foreach (var rune in result.EnumerateRunes())
+        {
+            if (safe.Length + rune.Utf16SequenceLength > 120 || bytes + rune.Utf8SequenceLength > 200) break;
+            safe.Append(rune.ToString()); bytes += rune.Utf8SequenceLength;
+        }
+        return safe.ToString();
     }
 }

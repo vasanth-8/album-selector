@@ -21,6 +21,8 @@ Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlbumSelector.Tools", "tool
 EndProject
 Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlbumSelector.Mobile", "src\AlbumSelector.Mobile\AlbumSelector.Mobile.csproj", "{B8F14287-7FD2-4FF8-9E9B-CC49C33044EB}"
 EndProject
+Project("{FAE04EC0-301F-11D3-BF4B-00C04F79EFBC}") = "AlbumSelector.ExportUI", "src\AlbumSelector.ExportUI\AlbumSelector.ExportUI.csproj", "{91E0D485-339D-4EBD-8423-80E28FC03435}"
+EndProject
 Global
 	GlobalSection(SolutionConfigurationPlatforms) = preSolution
 		Debug|Any CPU = Debug|Any CPU
@@ -103,6 +105,18 @@ Global
 		{B8F14287-7FD2-4FF8-9E9B-CC49C33044EB}.Release|x64.Build.0 = Release|Any CPU
 		{B8F14287-7FD2-4FF8-9E9B-CC49C33044EB}.Release|x86.ActiveCfg = Release|Any CPU
 		{B8F14287-7FD2-4FF8-9E9B-CC49C33044EB}.Release|x86.Build.0 = Release|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Debug|Any CPU.ActiveCfg = Debug|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Debug|Any CPU.Build.0 = Debug|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Debug|x64.ActiveCfg = Debug|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Debug|x64.Build.0 = Debug|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Debug|x86.ActiveCfg = Debug|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Debug|x86.Build.0 = Debug|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Release|Any CPU.ActiveCfg = Release|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Release|Any CPU.Build.0 = Release|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Release|x64.ActiveCfg = Release|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Release|x64.Build.0 = Release|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Release|x86.ActiveCfg = Release|Any CPU
+		{91E0D485-339D-4EBD-8423-80E28FC03435}.Release|x86.Build.0 = Release|Any CPU
 	EndGlobalSection
 	GlobalSection(SolutionProperties) = preSolution
 		HideSolutionNode = FALSE
@@ -114,5 +128,6 @@ Global
 		{7DC2C24F-03B2-479A-B623-61940C839F89} = {0AB3BF05-4346-4AA6-1389-037BE0695223}
 		{73A4D6ED-9A8B-4FB2-A3E1-3B085DCDCBD4} = {07C2787E-EAC7-C090-1BA3-A61EC2A24D84}
 		{B8F14287-7FD2-4FF8-9E9B-CC49C33044EB} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
+		{91E0D485-339D-4EBD-8423-80E28FC03435} = {827E0CD3-B72D-47B6-A68D-7590B98EB39B}
 	EndGlobalSection
 EndGlobal

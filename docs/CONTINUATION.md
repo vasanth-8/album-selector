@@ -17,3 +17,5 @@ Next mobile work: complete native storage/Photos/SAF folder adapters, OAuth redi
 9. Review tooling and redistribution rights. Inno Setup 7.1.1 reports Non-commercial use only. The original application's public licence remains the owner's choice. Sign public installers and regenerate checksums after signing.
 
 Commands: setup.bat, test.bat, release.bat, verify_release.bat. Reports/logs are under artifacts and release. No GitHub upload or public release was performed.
+
+Batch exports now use CopyExportPlanner, PlannedCopyExporter and shared AlbumSelector.ExportUI controls (0.4.0/build 400). See docs/BATCH_COPY_CONFLICTS.md and new conflict tests. Browser/PWA export host remains absent. Rebuild affected packages and refresh source/manifest checksums after changes.

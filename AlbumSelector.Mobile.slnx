@@ -1,6 +1,7 @@
 <Solution>
   <Project Path="src/AlbumSelector.Core/AlbumSelector.Core.csproj" />
   <Project Path="src/AlbumSelector.Services/AlbumSelector.Services.csproj" />
+  <Project Path="src/AlbumSelector.ExportUI/AlbumSelector.ExportUI.csproj" />
   <Project Path="src/AlbumSelector.Mobile/AlbumSelector.Mobile.csproj" />
   <Project Path="src/AlbumSelector.Android/AlbumSelector.Android.csproj" />
 </Solution>

@@ -4,6 +4,7 @@
     <DefaultItemExcludes>$(DefaultItemExcludes);bin/**;obj/**</DefaultItemExcludes>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../AlbumSelector.ExportUI/AlbumSelector.ExportUI.csproj" />
     <ProjectReference Include="../AlbumSelector.Services/AlbumSelector.Services.csproj" />
     <PackageReference Include="Avalonia" />
     <PackageReference Include="Avalonia.Themes.Fluent" />

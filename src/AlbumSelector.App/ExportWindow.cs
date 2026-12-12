@@ -6,6 +6,7 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Platform.Storage;
 using System.Text.Json;
+using AlbumSelector.ExportUI;
 
 namespace AlbumSelector.App;
 
@@ -19,6 +20,8 @@ public sealed class ExportWindow : Window
         var originalMode = new ComboBox { ItemsSource = Enum.GetValues<CategoryMode>(), SelectedItem = CategoryMode.Hierarchy, HorizontalAlignment = HorizontalAlignment.Stretch };
         var depth = new NumericUpDown { Value = 2, Minimum = 1, Maximum = 32 };
         var format = new ComboBox { ItemsSource = new[] { "CSV", "TXT", "XLSX", "JSON", "PDF" }, SelectedIndex = 0 };
+        var conflicts = new CopyConflictSettings();
+        var previewCopy = new Button { Content = "Review all destination filenames before copying" };
         var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
         CategoryOptions Options(ComboBox box) => new((CategoryMode)(box.SelectedItem ?? CategoryMode.Hierarchy), (int)(depth.Value ?? 2));
         void Update()
@@ -36,11 +39,11 @@ public sealed class ExportWindow : Window
         cancel.Click += (_, _) => cancellation?.Cancel();
         async Task Run(Func<CancellationToken, Task> action)
         {
-            cancellation = new(); list.IsEnabled = originals.IsEnabled = contact.IsEnabled = false; cancel.IsVisible = true;
+            cancellation = new(); list.IsEnabled = originals.IsEnabled = contact.IsEnabled = previewCopy.IsEnabled = false; cancel.IsVisible = true;
             try { await action(cancellation.Token); }
             catch (OperationCanceledException) { progress.Text = "Export cancelled. Completed copies remain. Originals are unchanged."; }
             catch (Exception e) { progress.Text = e.Message; }
-            finally { cancellation.Dispose(); cancellation = null; list.IsEnabled = originals.IsEnabled = contact.IsEnabled = true; cancel.IsVisible = false; }
+            finally { cancellation.Dispose(); cancellation = null; list.IsEnabled = originals.IsEnabled = contact.IsEnabled = previewCopy.IsEnabled = true; cancel.IsVisible = false; }
         }
         list.Click += async (_, _) =>
         {
@@ -50,19 +53,34 @@ public sealed class ExportWindow : Window
             var options = Options(mode);
             await Run(async ct => { await new ExportService().FilenameListAsync(path, photos, options, ct); progress.Text = $"Exported {photos.Length} filenames to {path}"; });
         };
-        originals.Click += async (_, _) =>
+        async Task CopySelectedAsync(bool forcePreview)
         {
             var output = await StorageProvider.OpenFolderPickerAsync(new() { Title = "Choose original-photo export destination" });
             if (output.FirstOrDefault()?.TryGetLocalPath() is not { } folder) return;
             var options = Options(originalMode);
+            conflicts.Categories = options;
             await Run(async ct =>
             {
-                var report = await new ExportService().CopyOriginalsAsync(folder, photos, options, new Progress<ExportProgress>(p => progress.Text = $"{p.Completed}/{p.Total} · {p.File}"), ct, vm.Drive);
-                string reportPath = ExportService.UniquePath(Path.Combine(folder, "AlbumSelector-export-report.json"));
-                await File.WriteAllTextAsync(reportPath, JsonSerializer.Serialize(report, new JsonSerializerOptions { WriteIndented = true }), ct);
-                progress.Text = $"Copied {report.Count(p => p.Error is null)}/{photos.Length}. Report: {reportPath}";
+                var snapshot = photos.Select(p => CopySource.From(p).ToPhoto()).ToArray();
+                Task<CopyExportPlan> Plan(CopyConflictOptions settings, IReadOnlyDictionary<string, CopyConflictOverride>? overrides = null) =>
+                    Task.Run(() => CopyExportPlanner.PlanAsync(folder, snapshot, options, settings, overrides, vm.Drive, ct: ct), ct);
+                progress.Text = "Scanning destination conflicts before copying…";
+                var plan = await Plan(conflicts.Options);
+                if (forcePreview || plan.RequiresReview || plan.Entries.Any(e => e.Action == CopyDisposition.Overwrite))
+                {
+                    var reviewed = await CopyConflictDialogs.ReviewAsync(this, plan, (settings, overrides) => Plan(settings, overrides));
+                    if (reviewed is null) { progress.Text = "Export cancelled before copying."; return; }
+                    plan = reviewed;
+                }
+                conflicts.Remember(plan.Options);
+                var report = await PlannedCopyExporter.ExecuteAsync(plan, vm.Drive,
+                    new Progress<ExportProgress>(p => progress.Text = $"{p.Completed}/{p.Total} · {p.File}"),
+                    (entry, _) => CopyConflictDialogs.AskAsync(this, entry), ct);
+                progress.Text = report.Summary + (report.ManifestPath is null ? "" : " Manifest: " + report.ManifestPath);
             });
-        };
+        }
+        originals.Click += async (_, _) => await CopySelectedAsync(false);
+        previewCopy.Click += async (_, _) => await CopySelectedAsync(true);
         contact.Click += async (_, _) =>
         {
             var output = await StorageProvider.SaveFilePickerAsync(new() { Title = "PDF contact sheet", SuggestedFileName = "Album-contact-sheet.pdf", FileTypeChoices = [new("PDF") { Patterns = ["*.pdf"] }] });
@@ -87,7 +105,8 @@ public sealed class ExportWindow : Window
                 Children =
         { new TextBlock { Text = "Ready for the next chapter.", FontSize = 25 }, new TextBlock { Text = $"{photos.Length:N0} selected photographs · {photos.Sum(p => p.Size) / 1048576d:N1} MB", Opacity = .65 },
           new TextBlock { Text = "Filename-list categories" }, mode, new TextBlock { Text = "Original-photo categories (independent)" }, originalMode,
-          new TextBlock { Text = "Folder depth for Depth mode" }, depth, new TextBlock { Text = "Destination preview · existing originals are kept with unique suffixes", FontSize = 11 }, preview,
+          new TextBlock { Text = "Folder depth for Depth mode" }, depth, new TextBlock { Text = "Destination category preview", FontSize = 11 }, preview,
+          new Expander { Header = "Copy conflict settings and presets", Content = conflicts }, previewCopy,
           new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { format, list } }, originals, contact, progress, cancel }
             }
         };

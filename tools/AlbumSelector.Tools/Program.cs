@@ -11,6 +11,9 @@ string command = args.FirstOrDefault() ?? "hardware";
 Directory.CreateDirectory(Path.Combine(root, "artifacts"));
 switch (command)
 {
+    case "conflictdemo":
+        await CopyConflictDemo.RunAsync(root);
+        break;
     case "contentcheck":
         var requestedHardware = args.ElementAtOrDefault(2) == "auto" ? InferencePreference.Automatic : InferencePreference.CpuOnly;
         string fixtures = Path.Combine(root, "tests", "AlbumSelector.Tests", "Fixtures");

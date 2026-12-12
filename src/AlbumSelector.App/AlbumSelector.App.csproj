@@ -9,6 +9,7 @@
     <Description>Local-first photo selection and album preparation</Description>
   </PropertyGroup>
   <ItemGroup>
+    <ProjectReference Include="../AlbumSelector.ExportUI/AlbumSelector.ExportUI.csproj" />
     <Content Include="../../docs/THIRD_PARTY_LICENSES.txt" Link="THIRD_PARTY_LICENSES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../docs/THIRD_PARTY_LICENSES.txt')" />
     <Content Include="../../docs/USER_GUIDE.md" Link="docs/USER_GUIDE.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
     <Content Include="../../KNOWN_LIMITATIONS.md" Link="KNOWN_LIMITATIONS.md" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" />
