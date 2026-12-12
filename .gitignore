@@ -2,8 +2,8 @@
 **/obj/
 .vs/
 .idea/
-artifacts/
-release/
+/artifacts/
+/release/
 TestResults/
 *.albumproject*
 oauth.json
