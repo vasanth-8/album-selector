@@ -11,6 +11,52 @@ namespace AlbumSelector.Tests;
 
 public class DriveTests
 {
+    [AvaloniaFact]
+    public async Task DriveViewerPreloadsOnlyNeighborsAndNavigationReusesTheirDownload()
+    {
+        using var folder = new TestFolder(); string project = folder.File("neighbors.albumproject");
+        using var bitmap = new SkiaSharp.SKBitmap(320, 180); using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 85);
+        var downloads = new System.Collections.Concurrent.ConcurrentDictionary<string, int>();
+        using var client = new HttpClient(new MockHandler(request =>
+        {
+            if (request.RequestUri!.Host == "www.googleapis.com") downloads.AddOrUpdate(request.RequestUri.AbsolutePath.Split('/').Last(), 1, (_, count) => count + 1);
+            return new(HttpStatusCode.OK) { Content = new ByteArrayContent(encoded.ToArray()) };
+        }));
+        var source = new PhotoSource("public-drive:neighbors", "Public", "https://drive.google.com/drive/folders/album", "drive-public");
+        await using (var store = new ProjectStore(project))
+        {
+            await store.InitialiseAsync(); await store.AddSourceAsync(source);
+            await store.UpsertPhotosAsync(Enumerable.Range(0, 5).Select(i => new Photo { Id = $"neighbor{i}", DriveId = $"id{i}", SourceId = source.Id, RelativePath = $"{i}.jpg", ThumbnailUrl = "https://images.googleusercontent.com/thumbnail" }));
+        }
+        var drive = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" }; var vm = new MainViewModel(drive: drive);
+        try
+        {
+            await vm.OpenProjectAsync(project); vm.Current = vm.Visible[2];
+            for (int i = 0; !drive.HasCachedPreview(vm.Current) && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            vm.SetAdjacentPreloading(true);
+            for (int i = 0; (!drive.HasCachedPreview(vm.Visible[1]) || !drive.HasCachedPreview(vm.Visible[3])) && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Equal(3, downloads.Count); Assert.False(downloads.ContainsKey("id0")); Assert.False(downloads.ContainsKey("id4"));
+            vm.Current = vm.Visible[3];
+            for (int i = 0; vm.PreviewStatus != vm.Current.Summary && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Equal(1, downloads["id3"]); Assert.Equal(320, vm.Current.Width);
+            vm.SetAdjacentPreloading(false); Assert.True(drive.HasCachedPreview(vm.Current)); Assert.False(drive.HasCachedPreview(vm.Visible[2]));
+        }
+        finally { await vm.DisposeAsync(); }
+    }
+    [Fact]
+    public async Task DrivePreviewCacheReusesDownloadsAndRetainsOnlyThreeImages()
+    {
+        using var folder = new TestFolder(); using var bitmap = new SkiaSharp.SKBitmap(320, 180);
+        using var encoded = bitmap.Encode(SkiaSharp.SKEncodedImageFormat.Jpeg, 85); int downloads = 0;
+        using var client = new HttpClient(new MockHandler(_ => { downloads++; return new(HttpStatusCode.OK) { Content = new ByteArrayContent(encoded.ToArray()) }; }));
+        var drive = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" }; var images = new ImageService(folder.File("cache"));
+        Photo P(string id) => new() { SourceId = "public-drive:cache-test", DriveId = id, Id = id };
+        foreach (string id in new[] { "one", "two", "three" }) await drive.PreviewAsync(P(id), images, default);
+        var cached = P("three"); await drive.PreviewAsync(cached, images, default); Assert.Equal(3, downloads); Assert.Equal(320, cached.Width);
+        await drive.PreviewAsync(P("four"), images, default); Assert.False(drive.HasCachedPreview(P("one")));
+        await drive.PreviewAsync(P("one"), images, default); Assert.Equal(5, downloads);
+        drive.ClearPreviewCache(); Assert.False(drive.HasCachedPreview(P("one")));
+    }
     private sealed class AsyncHandler(Func<HttpRequestMessage, Task<HttpResponseMessage>> reply) : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => reply(request).WaitAsync(cancellationToken);

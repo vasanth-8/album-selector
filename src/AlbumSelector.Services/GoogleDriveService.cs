@@ -44,6 +44,21 @@ public sealed class SecureCredentialStore : ICredentialStore
 
 public sealed class GoogleDriveService(HttpClient http, ICredentialStore credentials) : IPhotoSource
 {
+    private sealed record CachedPreview(Task<(byte[] Bytes, int Width, int Height)> Task, CancellationTokenSource Cancellation, long Used);
+    private readonly Dictionary<string, CachedPreview> previews = new(StringComparer.Ordinal);
+    private readonly SemaphoreSlim previewWorkers = new(2, 2);
+    private long previewSequence;
+    private static string PreviewKey(Photo photo) => $"{photo.SourceId}:{photo.DriveId}:{photo.Size}:{photo.ModifiedUtc.Ticks}";
+    public bool HasCachedPreview(Photo photo) { lock (previews) return previews.TryGetValue(PreviewKey(photo), out var entry) && entry.Task.IsCompletedSuccessfully; }
+    public void ClearPreviewCache()
+    {
+        lock (previews) { foreach (var entry in previews.Values) { entry.Cancellation.Cancel(); entry.Cancellation.Dispose(); } previews.Clear(); }
+    }
+    public void RetainCurrentPreview(Photo photo)
+    {
+        lock (previews) foreach (var key in previews.Keys.Where(key => key != PreviewKey(photo)).ToArray())
+        { var entry = previews[key]; previews.Remove(key); entry.Cancellation.Cancel(); entry.Cancellation.Dispose(); }
+    }
     private OAuthTokens? tokens;
     private OAuthConfig? config;
     private readonly SemaphoreSlim refreshGate = new(1, 1);
@@ -355,6 +370,43 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
     }
 
     public async Task<byte[]> PreviewAsync(Photo photo, ImageService images, CancellationToken ct)
+    {
+        string key = PreviewKey(photo); CachedPreview entry;
+        lock (previews)
+        {
+            if (previews.TryGetValue(key, out var found)) entry = found with { Used = ++previewSequence };
+            else
+            {
+                var cancellation = new CancellationTokenSource();
+                var downloadToken = cancellation.Token;
+                async Task<(byte[], int, int)> DownloadAsync()
+                {
+                    await previewWorkers.WaitAsync(downloadToken);
+                    try { var bytes = await DownloadPreviewAsync(photo, images, downloadToken); return (bytes, photo.Width, photo.Height); }
+                    finally { previewWorkers.Release(); }
+                }
+                entry = new(DownloadAsync(), cancellation, ++previewSequence);
+            }
+            previews[key] = entry;
+            while (previews.Count > 3)
+            {
+                var oldest = previews.MinBy(pair => pair.Value.Used); previews.Remove(oldest.Key);
+                oldest.Value.Cancellation.Cancel(); oldest.Value.Cancellation.Dispose();
+            }
+        }
+        try
+        {
+            var result = await entry.Task.WaitAsync(ct); photo.Width = result.Width; photo.Height = result.Height; return result.Bytes;
+        }
+        catch
+        {
+            if (entry.Task.IsFaulted || entry.Task.IsCanceled)
+                lock (previews) if (previews.TryGetValue(key, out var current) && current.Task == entry.Task) { previews.Remove(key); entry.Cancellation.Dispose(); }
+            throw;
+        }
+    }
+
+    private async Task<byte[]> DownloadPreviewAsync(Photo photo, ImageService images, CancellationToken ct)
     {
         // Large previews must be decoded from the original, not Drive's small thumbnail.
         string temporary = Path.Combine(AppPaths.Cache, "drive-preview-" + Guid.NewGuid().ToString("N") + ".download");

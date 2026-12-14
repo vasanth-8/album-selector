@@ -44,13 +44,35 @@ public sealed class PhotoTile : UserControl
             IsVisible = false
         };
         preview.Children.Add(viewing);
-        bestChoice = new TextBlock { Name = "BestChoiceBadge", Text = "★ Best choice", FontSize = 11, FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.White, Background = new SolidColorBrush(Color.Parse("#236747")), Padding = new Thickness(6, 3),
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6), IsVisible = false };
+        bestChoice = new TextBlock
+        {
+            Name = "BestChoiceBadge",
+            Text = "★ Best choice",
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.Parse("#236747")),
+            Padding = new Thickness(6, 3),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Bottom,
+            Margin = new Thickness(6),
+            IsVisible = false
+        };
         preview.Children.Add(bestChoice);
-        duplicate = new TextBlock { Name = "DuplicateBadge", Text = "Duplicate", FontSize = 11, FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.White, Background = new SolidColorBrush(Color.Parse("#8B411C")), Padding = new Thickness(6, 3),
-            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6), IsVisible = false };
+        duplicate = new TextBlock
+        {
+            Name = "DuplicateBadge",
+            Text = "Duplicate",
+            FontSize = 11,
+            FontWeight = FontWeight.SemiBold,
+            Foreground = Brushes.White,
+            Background = new SolidColorBrush(Color.Parse("#8B411C")),
+            Padding = new Thickness(6, 3),
+            HorizontalAlignment = HorizontalAlignment.Left,
+            VerticalAlignment = VerticalAlignment.Top,
+            Margin = new Thickness(6),
+            IsVisible = false
+        };
         ToolTip.SetTip(duplicate, "An identical copy of this photograph exists in this project. Originals are unchanged.");
         preview.Children.Add(duplicate);
         bestFrame = new Border { Name = "BestChoiceFrame", BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = preview };

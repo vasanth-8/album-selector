@@ -68,3 +68,10 @@
 ## 0.2.0
 
 Content-aware Best Shot grouping and quality scoring for human, animal, object and scene images; applicable metric normalization, configurable weights, recommendations, comparison and manual overrides. Windows x64 packages built and development-host installer tested. 123 regression tests passed before the mobile extension.
+
+## 0.4.10 — preview interactions
+
+- Anchor wheel zoom under the cursor and enable pointer-captured drag panning on the full zoom surface.
+- Support wheel, scrollbar and drag navigation in the virtualized filmstrip without loading updates resetting its scroll position.
+- Lazily preload adjacent Drive images with a three-entry cache, two concurrent downloads and cancellation/cleanup on navigation and close.
+- Add actual headless pointer-event tests, cache eviction/reuse tests and adjacent-download tests. Full suite: 238 passed; final viewer follow-up: 8 passed.

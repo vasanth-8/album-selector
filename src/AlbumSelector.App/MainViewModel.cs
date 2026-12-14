@@ -79,6 +79,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public bool IsBestChoice(Photo photo) => bestChoiceIds.Contains(photo.Id);
     private HashSet<string> duplicateIds = new(StringComparer.Ordinal);
     public bool IsDuplicate(Photo photo) => duplicateIds.Contains(photo.Id);
+    private bool adjacentPreloading;
+    public void SetAdjacentPreloading(bool enabled) { adjacentPreloading = enabled; if (enabled) PrefetchAdjacent(); else if (Current is not null) Drive.RetainCurrentPreview(Current); else Drive.ClearPreviewCache(); }
+    private void PrefetchAdjacent()
+    {
+        if (!adjacentPreloading || Current is null) return;
+        int index = Visible.IndexOf(Current);
+        if (index < 0) return;
+        foreach (int neighbor in new[] { index - 1, index + 1 })
+            if (neighbor >= 0 && neighbor < Visible.Count && Visible[neighbor].DriveId is not null) _ = PrefetchAsync(Visible[neighbor]);
+        async Task PrefetchAsync(Photo photo) { try { await Drive.PreviewAsync(photo, Images, default); } catch { /* Optional prefetch must not interrupt navigation. */ } }
+    }
 
     public MainViewModel(UserPreferences? preferences = null, GoogleDriveService? drive = null, string? driveConfigurationFile = null)
     {
@@ -473,7 +484,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         PreviewStatus = "Loading preview…";
         try
         {
-            if (p.DriveId is not null)
+            if (p.DriveId is not null && !Drive.HasCachedPreview(p))
             {
                 try
                 {
@@ -487,6 +498,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             ct.ThrowIfCancellationRequested(); var bitmap = new Bitmap(new MemoryStream(bytes));
             var previous = Preview; Preview = bitmap; PreviewChanged?.Invoke(); previous?.Dispose();
             PreviewStatus = p.Summary;
+            PrefetchAdjacent();
             if (p.DriveId is not null && Current == p)
             {
                 OnPropertyChanged(nameof(Current));
@@ -529,6 +541,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public async ValueTask DisposeAsync()
     {
         autosave.Stop(); searchTimer.Stop(); operation?.Cancel(); previewRequest?.Cancel();
+        adjacentPreloading = false; Drive.ClearPreviewCache();
         await FlushAsync(); if (store is not null) await store.DisposeAsync(); Preview?.Dispose(); Preferences.Save();
     }
 }

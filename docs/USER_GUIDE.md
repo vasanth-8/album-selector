@@ -85,3 +85,11 @@ After Best Shot analysis, the recommended photograph in each similar-photo group
 Duplicate Finder marks exact copies directly in the current gallery with an orange Duplicate badge and image frame. It no longer automatically switches the gallery to a separate duplicate-only view. Keep checkboxes are unchanged; photos can carry both Duplicate and Best choice badges. When both apply, the best-choice frame stays green and the orange duplicate badge remains visible. Markers are restored from saved duplicate groups on project open.
 
 The exact duplicate scan currently hashes local originals. Repairing repeated imports of the same Drive file is a separate saved-project repair, not an assertion that different Drive file IDs contain identical bytes.
+
+## Preview navigation and adjacent Drive loading (0.4.10)
+
+Mouse-wheel zoom anchors the image point beneath the cursor. Zoom buttons use the viewport centre; Fit resets zoom and pan. Drag with the left mouse button to pan a zoomed photograph. Scrollbars remain available.
+
+The bottom filmstrip accepts the mouse wheel (vertical or horizontal), scrollbar dragging and click-and-drag scrolling. A click still opens its photograph; dragging does not accidentally select another one. Loading/metadata updates no longer snap a manually scrolled filmstrip back to the current photo. Navigation to another photograph still brings that photograph into view. Filmstrip items remain virtualized.
+
+While the preview viewer is open, adjacent Drive originals are lazily prefetched. The preview cache retains at most three resized images and permits at most two original downloads at once. Cached originals are reused when navigating to a neighbour; leaving the viewer cancels adjacent work and retains only the current preview for the details pane. Temporary original downloads are removed after decoding. This is a display-preview cache, not an offline-original library.
