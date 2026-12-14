@@ -79,3 +79,9 @@ Drive previews display a small thumbnail while downloading the sharper original-
 ## Best-choice thumbnail marker (0.4.8)
 
 After Best Shot analysis, the recommended photograph in each similar-photo group has a green frame around its image and a ★ Best choice badge directly on the gallery thumbnail. Keep remains a separate selection checkbox, and the current photograph retains its blue Viewing marker. Manual recommendation changes move the badge to the preferred photograph. The marker is rebuilt from saved scores/groups/overrides when a project is reopened. Unanalysed and unique photographs are not labelled best merely because they have no competitors.
+
+## Duplicate thumbnail markers (0.4.9)
+
+Duplicate Finder marks exact copies directly in the current gallery with an orange Duplicate badge and image frame. It no longer automatically switches the gallery to a separate duplicate-only view. Keep checkboxes are unchanged; photos can carry both Duplicate and Best choice badges. When both apply, the best-choice frame stays green and the orange duplicate badge remains visible. Markers are restored from saved duplicate groups on project open.
+
+The exact duplicate scan currently hashes local originals. Repairing repeated imports of the same Drive file is a separate saved-project repair, not an assertion that different Drive file IDs contain identical bytes.

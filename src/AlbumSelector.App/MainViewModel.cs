@@ -77,6 +77,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public event Action? ThumbnailsInvalidated;
     private HashSet<string> bestChoiceIds = new(StringComparer.Ordinal);
     public bool IsBestChoice(Photo photo) => bestChoiceIds.Contains(photo.Id);
+    private HashSet<string> duplicateIds = new(StringComparer.Ordinal);
+    public bool IsDuplicate(Photo photo) => duplicateIds.Contains(photo.Id);
 
     public MainViewModel(UserPreferences? preferences = null, GoogleDriveService? drive = null, string? driveConfigurationFile = null)
     {
@@ -387,6 +389,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
     public void RefreshView()
     {
+        duplicateIds = all.Where(p => p.DuplicateGroup is not null).GroupBy(p => p.DuplicateGroup)
+            .Where(g => g.Count() > 1).SelectMany(g => g.Select(p => p.Id)).ToHashSet(StringComparer.Ordinal);
         bestChoiceIds = all.Where(p => p.SimilarGroup is not null && p.Quality is not null)
             .GroupBy(p => p.SimilarGroup).Where(g => g.Count() > 1)
             .Select(g => g.OrderByDescending(p => p.BestShotOverride).ThenByDescending(p => p.Quality)
@@ -518,8 +522,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var groups = await Task.Run(() => new DuplicateFinder().FindAsync(all, new Progress<ExportProgress>(p => Status = $"Hashing {p.Completed}/{p.Total}: {p.File}"), ct), ct);
         foreach (var p in all) dirty.Add(p); await FlushAsync();
-        filter = "Duplicates"; ViewTitle = "Exact duplicates"; RefreshView();
-        Status = $"{groups.Count:N0} exact duplicate groups. No files changed. Review copies before selecting.";
+        RefreshView();
+        Status = $"{groups.Count:N0} exact duplicate groups. Duplicate thumbnails are marked. No files changed.";
     });
 
     public async ValueTask DisposeAsync()

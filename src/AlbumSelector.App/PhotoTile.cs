@@ -24,6 +24,7 @@ public sealed class PhotoTile : UserControl
     private readonly Border currentFrame;
     private readonly TextBlock viewing;
     private readonly TextBlock bestChoice;
+    private readonly TextBlock duplicate;
     private readonly Border bestFrame;
     public bool IsCurrentPhoto { get; private set; }
     public PhotoTile()
@@ -47,6 +48,11 @@ public sealed class PhotoTile : UserControl
             Foreground = Brushes.White, Background = new SolidColorBrush(Color.Parse("#236747")), Padding = new Thickness(6, 3),
             HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6), IsVisible = false };
         preview.Children.Add(bestChoice);
+        duplicate = new TextBlock { Name = "DuplicateBadge", Text = "Duplicate", FontSize = 11, FontWeight = FontWeight.SemiBold,
+            Foreground = Brushes.White, Background = new SolidColorBrush(Color.Parse("#8B411C")), Padding = new Thickness(6, 3),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6), IsVisible = false };
+        ToolTip.SetTip(duplicate, "An identical copy of this photograph exists in this project. Originals are unchanged.");
+        preview.Children.Add(duplicate);
         bestFrame = new Border { Name = "BestChoiceFrame", BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = preview };
         var stack = new StackPanel(); stack.Children.Add(bestFrame); stack.Children.Add(check); stack.Children.Add(name);
         var border = new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = stack };
@@ -77,7 +83,9 @@ public sealed class PhotoTile : UserControl
     {
         bool recommended = DataContext is Photo photo && owner?.IsBestChoice(photo) == true;
         bestChoice.IsVisible = recommended;
-        bestFrame.BorderBrush = recommended ? new SolidColorBrush(Color.Parse("#51BB87")) : Brushes.Transparent;
+        bool duplicated = DataContext is Photo candidate && owner?.IsDuplicate(candidate) == true;
+        duplicate.IsVisible = duplicated;
+        bestFrame.BorderBrush = recommended ? new SolidColorBrush(Color.Parse("#51BB87")) : duplicated ? new SolidColorBrush(Color.Parse("#DC854C")) : Brushes.Transparent;
         if (DataContext is Photo p) ToolTip.SetTip(bestChoice, (p.BestShotOverride ? "Your preferred photograph" : "Highest-ranked photograph in this similar-photo group") + $" · {p.Quality:0.#}/100\n" + p.AnalysisReason);
     }
     private void OwnerChanged(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName == nameof(MainViewModel.Current)) UpdateCurrent(); }
