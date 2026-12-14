@@ -75,6 +75,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private int columns = 4;
     public event Action? PreviewChanged;
     public event Action? ThumbnailsInvalidated;
+    private HashSet<string> bestChoiceIds = new(StringComparer.Ordinal);
+    public bool IsBestChoice(Photo photo) => bestChoiceIds.Contains(photo.Id);
 
     public MainViewModel(UserPreferences? preferences = null, GoogleDriveService? drive = null, string? driveConfigurationFile = null)
     {
@@ -266,6 +268,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         nameof(Photo.Category) => CurrentCategory is not null || Sort == "Category" || !string.IsNullOrWhiteSpace(Search),
         nameof(Photo.Tags) => !string.IsNullOrWhiteSpace(Search),
         nameof(Photo.SelectionOrder) => Sort == "Selection order",
+        nameof(Photo.BestShotOverride) => true,
         _ => false
     };
 
@@ -384,6 +387,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
     public void RefreshView()
     {
+        bestChoiceIds = all.Where(p => p.SimilarGroup is not null && p.Quality is not null)
+            .GroupBy(p => p.SimilarGroup).Where(g => g.Count() > 1)
+            .Select(g => g.OrderByDescending(p => p.BestShotOverride).ThenByDescending(p => p.Quality)
+                .ThenBy(p => p.Name, NaturalComparer.Instance).First().Id).ToHashSet(StringComparer.Ordinal);
         IEnumerable<Photo> query = all;
         if (CurrentFolder is { } folder) query = query.Where(p => p.SourceId == folder.SourceId && (folder.RelativePath.Length == 0 || p.Folder == folder.RelativePath || p.Folder.StartsWith(folder.RelativePath + "/", StringComparison.Ordinal)));
         if (CurrentCategory is not null) query = query.Where(p => p.Category == CurrentCategory);

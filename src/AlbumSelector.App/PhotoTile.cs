@@ -23,6 +23,8 @@ public sealed class PhotoTile : UserControl
     private MainViewModel? owner;
     private readonly Border currentFrame;
     private readonly TextBlock viewing;
+    private readonly TextBlock bestChoice;
+    private readonly Border bestFrame;
     public bool IsCurrentPhoto { get; private set; }
     public PhotoTile()
     {
@@ -41,7 +43,12 @@ public sealed class PhotoTile : UserControl
             IsVisible = false
         };
         preview.Children.Add(viewing);
-        var stack = new StackPanel(); stack.Children.Add(preview); stack.Children.Add(check); stack.Children.Add(name);
+        bestChoice = new TextBlock { Name = "BestChoiceBadge", Text = "★ Best choice", FontSize = 11, FontWeight = FontWeight.SemiBold,
+            Foreground = Brushes.White, Background = new SolidColorBrush(Color.Parse("#236747")), Padding = new Thickness(6, 3),
+            HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(6), IsVisible = false };
+        preview.Children.Add(bestChoice);
+        bestFrame = new Border { Name = "BestChoiceFrame", BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = preview };
+        var stack = new StackPanel(); stack.Children.Add(bestFrame); stack.Children.Add(check); stack.Children.Add(name);
         var border = new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = stack };
         border.Bind(Border.BackgroundProperty, this.GetResourceObservable("TileBackground"));
         border.Bind(Border.BorderBrushProperty, new Binding("IsSelected") { Converter = SelectedBrushConverter.Instance });
@@ -60,12 +67,19 @@ public sealed class PhotoTile : UserControl
             }
         }, RoutingStrategies.Tunnel);
         GotFocus += (_, e) => { if (e.NavigationMethod is NavigationMethod.Tab or NavigationMethod.Directional && owner is not null && DataContext is Photo photo) owner.Current = photo; };
-        DataContextChanged += (_, _) => { UpdateCurrent(); if (TopLevel.GetTopLevel(this) is not null) Load(); };
+        DataContextChanged += (_, _) => { UpdateCurrent(); UpdateBestChoice(); if (TopLevel.GetTopLevel(this) is not null) Load(); };
     }
     protected override void OnAttachedToVisualTree(VisualTreeAttachmentEventArgs e)
-    { base.OnAttachedToVisualTree(e); owner = this.FindAncestorOfType<MainWindow>()?.ViewModel; if (owner is not null) { owner.ThumbnailsInvalidated += Load; owner.PropertyChanged += OwnerChanged; } UpdateCurrent(); Load(); }
+    { base.OnAttachedToVisualTree(e); owner = this.FindAncestorOfType<MainWindow>()?.ViewModel; if (owner is not null) { owner.ThumbnailsInvalidated += Load; owner.PropertyChanged += OwnerChanged; owner.ViewRefreshed += UpdateBestChoice; } UpdateCurrent(); UpdateBestChoice(); Load(); }
     protected override void OnDetachedFromVisualTree(VisualTreeAttachmentEventArgs e)
-    { if (owner is not null) { owner.ThumbnailsInvalidated -= Load; owner.PropertyChanged -= OwnerChanged; } owner = null; Release(); base.OnDetachedFromVisualTree(e); }
+    { if (owner is not null) { owner.ThumbnailsInvalidated -= Load; owner.PropertyChanged -= OwnerChanged; owner.ViewRefreshed -= UpdateBestChoice; } owner = null; Release(); base.OnDetachedFromVisualTree(e); }
+    private void UpdateBestChoice()
+    {
+        bool recommended = DataContext is Photo photo && owner?.IsBestChoice(photo) == true;
+        bestChoice.IsVisible = recommended;
+        bestFrame.BorderBrush = recommended ? new SolidColorBrush(Color.Parse("#51BB87")) : Brushes.Transparent;
+        if (DataContext is Photo p) ToolTip.SetTip(bestChoice, (p.BestShotOverride ? "Your preferred photograph" : "Highest-ranked photograph in this similar-photo group") + $" · {p.Quality:0.#}/100\n" + p.AnalysisReason);
+    }
     private void OwnerChanged(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName == nameof(MainViewModel.Current)) UpdateCurrent(); }
     private void UpdateCurrent()
     {

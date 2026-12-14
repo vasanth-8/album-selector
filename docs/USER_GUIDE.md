@@ -75,3 +75,7 @@ Opening a saved authenticated Drive project restores the saved session before di
 Older projects with repeated Drive IDs are backed up beside the project as .before-drive-dedup-<id>.bak before duplicate entries are consolidated. Keep/favourite flags, ratings, tags and manual choices are merged; the original project backup retains all old entries, including conflicting review details. Original photographs are never modified.
 
 Drive previews display a small thumbnail while downloading the sharper original-derived preview. Original image dimensions are read from metadata/the original and saved to the project. Unknown dimensions display Resolution not loaded instead of 0 × 0.
+
+## Best-choice thumbnail marker (0.4.8)
+
+After Best Shot analysis, the recommended photograph in each similar-photo group has a green frame around its image and a ★ Best choice badge directly on the gallery thumbnail. Keep remains a separate selection checkbox, and the current photograph retains its blue Viewing marker. Manual recommendation changes move the badge to the preferred photograph. The marker is rebuilt from saved scores/groups/overrides when a project is reopened. Unanalysed and unique photographs are not labelled best merely because they have no competitors.
