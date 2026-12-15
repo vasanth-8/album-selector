@@ -2,6 +2,7 @@ using AlbumSelector.Core;
 using AlbumSelector.Services;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Templates;
 using Avalonia.Interactivity;
 using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
@@ -51,13 +52,7 @@ public partial class MobileView : UserControl
         preview.ZoomChanged += () => zoom.Value = preview.Zoom; zoom.ValueChanged += (_, _) => { if (Math.Abs(preview.Zoom - zoom.Value) > .001) preview.ZoomAt(zoom.Value, new Point(preview.Scroll.Bounds.Width / 2, preview.Scroll.Bounds.Height / 2)); };
 
 
-        preview.GestureRecognizers.Add(new SwipeGestureRecognizer { CanHorizontallySwipe = true });
-        preview.SwipeGestureEnded += (_, e) =>
-        {
-            if (zoom.Value > 1 || Vm.Current is null) return;
-            int index = Vm.Visible.IndexOf(Vm.Current);
-            Vm.Current = Vm.Visible[Math.Clamp(index + (e.Velocity.X < 0 ? 1 : -1), 0, Vm.Visible.Count - 1)];
-        };
+        preview.EnableSwipeNavigation(delta => Vm.Navigate(delta));
         AttachedToVisualTree += async (_, _) => { Vm.PropertyChanged += ReviewModelChanged; Vm.ViewRefreshed += UpdateFilmstrip; await Guard(Vm.InitializeAsync); UpdateFilmstrip(); };
         DetachedFromVisualTree += (_, _) => { Vm.PropertyChanged -= ReviewModelChanged; Vm.ViewRefreshed -= UpdateFilmstrip; largePreview?.Dispose(); largePreview = null; };
         SizeChanged += (_, e) =>
@@ -169,11 +164,20 @@ public partial class MobileView : UserControl
     }
     private async Task ChooseFilterAsync(bool source)
     {
-        var values = (source ? Vm.Photos.Select(p => p.SourceName) : Vm.Photos.Select(p => p.Category)).Where(s => s.Length > 0).Distinct().Order().ToArray();
+        if (source)
+        {
+            var folders = Vm.AvailableFolders();
+            var labels = new[] { "All sources and folders" }.Concat(folders.Select(Vm.FolderLabel)).ToArray();
+            var choices = new ListBox { ItemsSource = labels, Height = 320, ItemTemplate = new FuncDataTemplate<string>((label, _) => new TextBlock { Text = label, TextWrapping = Avalonia.Media.TextWrapping.Wrap }) };
+            int? index = await CopyConflictDialogs.ShowAsync<int?>(this, choices, done => choices.SelectionChanged += (_, _) => done(choices.SelectedIndex), "Sources and folders");
+            if (index is >= 0 && index <= folders.Count) Vm.CurrentFolder = index == 0 ? null : folders[index.Value - 1];
+            return;
+        }
+        var values = Vm.Photos.Select(p => p.Category).Where(s => s.Length > 0).Distinct().Order().ToArray();
         var list = new ListBox { ItemsSource = new[] { "All" }.Concat(values), Height = 320 };
         string? value = await CopyConflictDialogs.ShowAsync<string?>(this, list, done => list.SelectionChanged += (_, _) => { if (list.SelectedItem is string text) done(text); }, source ? "Filter by source" : "Filter by category");
         if (value is null) return;
-        if (source) Vm.SourceFilter = value == "All" ? null : value; else Vm.CategoryFilter = value == "All" ? null : value;
+        Vm.CategoryFilter = value == "All" ? null : value;
     }
     private async Task OpenProjectFileAsync()
     {
@@ -193,6 +197,7 @@ public partial class MobileView : UserControl
     }
     private void GalleryClick(object? sender, RoutedEventArgs e) { Vm.Current = null; Vm.Section = "Gallery"; Vm.Refresh(); }
     private void SelectedClick(object? sender, RoutedEventArgs e) { Vm.Current = null; Vm.Section = "Selected"; Vm.Refresh(); }
+    private async void SourcesClick(object? sender, RoutedEventArgs e) => await Guard(() => ChooseFilterAsync(true));
     private async void AnalyseClick(object? sender, RoutedEventArgs e) => await Guard(Vm.AnalyseAsync);
     private async void CompareClick(object? sender, RoutedEventArgs e) => await Guard(async () => { await Vm.PinComparisonAsync(); Vm.Navigate(1); });
     private void RecommendClick(object? sender, RoutedEventArgs e)
@@ -229,7 +234,7 @@ public partial class MobileView : UserControl
         Item("Invert visible selection", () => Vm.BulkReviewAsync(Vm.Visible, p => p.IsSelected = !p.IsSelected), selection);
         Item("Undo", Vm.UndoAsync, selection); Item("Redo", Vm.RedoAsync, selection);
         Item("Assign category to selected", async () => { var category = await TextInputAsync("Category name"); if (category is not null) await Vm.BulkReviewAsync(Vm.Photos.Where(p => p.IsSelected), p => p.Category = category); }, selection);
-        Item("Filter by category", () => ChooseFilterAsync(false), sources); Item("Filter by source", () => ChooseFilterAsync(true), sources);
+        Item("Filter by category", () => ChooseFilterAsync(false), sources); Item("Sources and folders", () => ChooseFilterAsync(true), sources);
         var library = Group("Library view");
         foreach (string section in new[] { "Gallery", "Selected", "Unselected", "Favourites", "Rejected", "4+ stars" }) Item(section, () => { Vm.Section = section; return Task.CompletedTask; }, library);
         var sorting = Group("Sort photographs");

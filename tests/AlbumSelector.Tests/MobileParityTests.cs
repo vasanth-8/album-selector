@@ -3,6 +3,9 @@ using AlbumSelector.Mobile;
 using AlbumSelector.Services;
 using Avalonia.Headless.XUnit;
 using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia;
+using AlbumSelector.ExportUI;
 using Avalonia.VisualTree;
 using System.Net;
 using System.Text.Json;
@@ -13,6 +16,50 @@ namespace AlbumSelector.Tests;
 
 public sealed class MobileParityTests
 {
+    [AvaloniaFact]
+    public async Task SharedPreviewSwipesNavigateAtFitAndTouchDragsPanWhenZoomed()
+    {
+        using var folder = new TestFolder(); var photo = folder.Image(); using var bitmap = new Avalonia.Media.Imaging.Bitmap(photo.Path);
+        var viewport = new PhotoViewport { Source = bitmap }; var moves = new List<int>(); viewport.EnableSwipeNavigation(moves.Add);
+        var window = new Window { Width = 360, Height = 640, Content = viewport };
+        try
+        {
+            window.Show(); window.UpdateLayout(); await Task.Delay(40, TestContext.Current.CancellationToken);
+            async Task Swipe(double start, double end)
+            {
+                var point = viewport.TranslatePoint(new Point(viewport.Bounds.Width * start, viewport.Bounds.Height / 2), window)!.Value;
+                using var touch = window.TouchBegin(point);
+                for (int i = 1; i <= 4; i++) { await Task.Delay(20, TestContext.Current.CancellationToken); window.TouchMove(touch, point + new Vector(viewport.Bounds.Width * (end - start) * i / 4, 0)); }
+                window.TouchEnd(touch, point + new Vector(viewport.Bounds.Width * (end - start), 0));
+                await Task.Delay(60, TestContext.Current.CancellationToken); window.UpdateLayout();
+            }
+            await Swipe(.8, .2); Assert.Equal(new[] { 1 }, moves);
+            await Swipe(.2, .8); Assert.Equal(new[] { 1, -1 }, moves);
+            viewport.ZoomAt(2, new Point(180, 300)); double before = viewport.Scroll.Offset.X;
+            await Swipe(.8, .2); Assert.Equal(2, moves.Count); Assert.True(viewport.Scroll.Offset.X > before);
+        }
+        finally { window.Close(); }
+    }
+    [AvaloniaFact]
+    public async Task FolderScopeSeparatesSameNamedSourcesAndSiblingFoldersAndSurvivesUpdates()
+    {
+        using var folder = new TestFolder(); var image = folder.Image(); await using var vm = new MobileWorkspace(folder.File("workspace"));
+        foreach (string id in new[] { "one", "two" })
+        {
+            var source = new PhotoSource(id, "Wedding", "content://" + id, "mobile-folder");
+            foreach (string path in new[] { "Wedding/Candid/a.jpg", "Wedding/Traditional/b.jpg", "Wedding Extra/c.jpg", "Wedding/Candid /d.jpg" })
+                await vm.ImportAsync(new(PhotoReferenceKind.ContentUri, id + path, Path.GetFileName(path)), _ => Task.FromResult<Stream>(File.OpenRead(image.Path)), default, source, path);
+        }
+        vm.CurrentFolder = new("one", "Wedding/Candid"); Assert.Equal("a.jpg", Assert.Single(vm.Visible).Name);
+        Assert.NotEqual(vm.FolderLabel(new("one", "")), vm.FolderLabel(new("two", "")));
+        Assert.Contains("Wedding/Candid", vm.ViewScope);
+        await vm.BulkReviewAsync(vm.Visible, p => p.IsSelected = true); vm.Refresh();
+        Assert.Equal(new PhotoFolderScope("one", "Wedding/Candid"), vm.CurrentFolder); Assert.Single(vm.Visible);
+        vm.CurrentFolder = new("two", "Wedding"); Assert.Equal(3, vm.Visible.Count); Assert.All(vm.Visible, p => Assert.Equal("two", p.SourceId));
+        var scopes = vm.AvailableFolders(); Assert.Contains(new PhotoFolderScope("two", "Wedding/Candid "), scopes);
+        vm.CurrentFolder = new("one", "Wedding/Candid "); Assert.Equal("d.jpg", Assert.Single(vm.Visible).Name);
+        vm.CurrentFolder = null; Assert.Equal(8, vm.Visible.Count);
+    }
     [AvaloniaFact]
     public async Task MobileThumbnailShowsViewingKeepBestAndDuplicateWithoutReloadingTheImage()
     {
@@ -37,11 +84,13 @@ public sealed class MobileParityTests
             await Task.Delay(40, TestContext.Current.CancellationToken); window.UpdateLayout();
             Assert.Equal(0, view.FindControl<ScrollViewer>("Details")!.Offset.Y);
             using var preview = new MobilePreview(vm, () => { }); window.Content = preview; window.UpdateLayout();
-            foreach (var button in preview.GetVisualDescendants().OfType<Button>().Where(b => b.Content is string))
+            foreach (var button in preview.GetVisualDescendants().OfType<Button>().Where(b => b.Content is string && b is not CheckBox))
             {
                 Assert.Equal(Avalonia.Media.Colors.White, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(button.Foreground).Color);
                 Assert.NotEqual(Avalonia.Media.Colors.Black, Assert.IsAssignableFrom<Avalonia.Media.ISolidColorBrush>(button.Background).Color);
             }
+            var actions = preview.GetVisualDescendants().OfType<Button>().Where(b => b.Content is string && b is not CheckBox).ToArray();
+            Assert.Equal(6, actions.Length); Assert.All(actions, b => { Assert.Equal(40, b.Bounds.Height); Assert.InRange(Math.Abs(b.Bounds.Width - actions[0].Bounds.Width), 0, 1); });
         }
         finally { window.Close(); }
     }
@@ -53,6 +102,7 @@ public sealed class MobileParityTests
     }
     private sealed class Handler(byte[] jpeg) : HttpMessageHandler
     {
+        public bool IncludeThird { get; set; }
         public string Modified { get; set; } = "2026-12-15T00:00:00Z";
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken)
         {
@@ -61,9 +111,24 @@ public sealed class MobileParityTests
                 return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new ByteArrayContent(jpeg) });
             object payload = request.RequestUri.AbsolutePath.EndsWith("/album")
                 ? new { name = "Drive album", mimeType = "application/vnd.google-apps.folder" }
-                : new { files = new[] { new { id = "one", name = "one.jpg", mimeType = "image/jpeg", size = jpeg.Length.ToString(), thumbnailLink = "https://images.googleusercontent.com/one", modifiedTime = Modified }, new { id = "two", name = "two.jpg", mimeType = "image/jpeg", size = jpeg.Length.ToString(), thumbnailLink = "https://images.googleusercontent.com/two", modifiedTime = Modified } } };
+                : new { files = new[] { new { id = "one", name = "one.jpg", mimeType = "image/jpeg", size = jpeg.Length.ToString(), thumbnailLink = "https://images.googleusercontent.com/one", modifiedTime = Modified }, new { id = "two", name = "two.jpg", mimeType = "image/jpeg", size = jpeg.Length.ToString(), thumbnailLink = "https://images.googleusercontent.com/two", modifiedTime = Modified }, new { id = "three", name = "three.jpg", mimeType = "image/jpeg", size = jpeg.Length.ToString(), thumbnailLink = "https://images.googleusercontent.com/three", modifiedTime = Modified } }.Take(IncludeThird ? 3 : 2) };
             return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK) { Content = new StringContent(JsonSerializer.Serialize(payload)) });
         }
+    }
+    [AvaloniaFact]
+    public async Task EquivalentDriveLinksKeepNewFilesInsideTheSelectedSource()
+    {
+        using var folder = new TestFolder(); var image = folder.Image(); using var handler = new Handler(await File.ReadAllBytesAsync(image.Path)); using var http = new HttpClient(handler);
+        var drive = new GoogleDriveService(http, new NoCredentials()) { NativeAuthorization = _ => Task.FromResult("native-token") };
+        await using var vm = new MobileWorkspace(folder.File("workspace"), drive);
+        await vm.OpenDriveLinkAsync("https://drive.google.com/drive/folders/album?usp=sharing");
+        var scope = new PhotoFolderScope(vm.Photos[0].SourceId, ""); vm.CurrentFolder = scope;
+        await vm.BulkReviewAsync([vm.Photos[0]], p => p.IsSelected = true);
+        handler.IncludeThird = true;
+        await vm.OpenDriveLinkAsync("https://drive.google.com/drive/folders/album?resourcekey=key");
+        Assert.Equal(3, vm.Visible.Count); Assert.Equal(scope, vm.CurrentFolder); Assert.Single(vm.Photos.Select(p => p.SourceId).Distinct());
+        Assert.Single(vm.Photos, p => p.IsSelected);
+        await vm.RefreshDriveAsync(); Assert.Equal(3, vm.Visible.Count); Assert.Equal(scope, vm.CurrentFolder);
     }
     [AvaloniaFact]
     public async Task FolderImportPreservesHierarchyDistinctReferencesAndReviewsAcrossReopen()
@@ -120,9 +185,11 @@ public sealed class MobileParityTests
         {
             await vm.InitializeAsync(); await vm.OpenDriveLinkAsync("https://drive.google.com/drive/folders/album");
             Assert.Equal(2, vm.Photos.Count); Assert.Equal(1, signins);
+            var scope = new PhotoFolderScope(vm.Photos[0].SourceId, ""); vm.CurrentFolder = scope;
             await vm.BulkReviewAsync([vm.Photos[0]], p => p.IsSelected = true);
             await vm.OpenDriveLinkAsync("https://drive.google.com/drive/folders/album"); await vm.RefreshDriveAsync();
             Assert.Equal(2, vm.Photos.Count); Assert.Single(vm.Photos.Where(p => p.IsSelected)); Assert.Equal(1, signins);
+            Assert.Equal(scope, vm.CurrentFolder); Assert.Equal(2, vm.Visible.Count);
             await vm.FindDuplicatesAsync(); Assert.All(vm.Photos, p => Assert.True(vm.IsDuplicate(p)));
             vm.Mode = AnalysisMode.GeneralQuality; await vm.AnalyseAsync(); Assert.All(vm.Photos, p => Assert.NotNull(p.Quality));
             Assert.All(vm.Photos, p => Assert.StartsWith("https://drive.google.com", p.Path));

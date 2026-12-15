@@ -1,5 +1,14 @@
 # Changelog
 
+## 0.4.14 — shared folder filtering across platform apps
+
+- Use the same Core folder scope in desktop and mobile: source identity plus complete relative path, including descendants without matching sibling-name prefixes.
+- Replace mobile source-name filtering with source/folder choices; same-named sources remain separate, selections survive refresh, and the gallery shows its scope and visible count. Sources navigation now opens this picker.
+- Parse saved relative paths consistently for Windows and Unix slash conventions. Preserve folder-name case and meaningful trailing spaces.
+- Shared mobile changes apply to Android and iOS source; desktop changes apply to Windows, macOS and Linux source. Native Apple/Linux validation remains pending; no web app project exists.
+- Use compact equal-width mobile preview, header and navigation buttons. Support swipe navigation in small/large previews and desktop touch previews: left goes next, right goes previous; zoomed drags pan without changing photographs. Preview hints explain the active gesture mode.
+- Regression suite: 261 passed, zero failed/skipped. Android emulator checks passed for folder filtering, repeated folder import, refresh retention, large-preview swipes, zoom/pan and Keep controls.
+
 ## 0.4.13 — preserve folder filtering during refresh
 
 - Preserve sidebar folder objects and the active folder filter when rescanning sources, instead of clearing the list and showing the whole library.

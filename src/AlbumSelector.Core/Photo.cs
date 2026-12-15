@@ -10,8 +10,8 @@ public sealed partial class Photo : ObservableObject
     public string SourceName { get; set; } = "";
     public string Path { get; set; } = "";
     public string RelativePath { get; set; } = "";
-    public string Name => System.IO.Path.GetFileName(RelativePath);
-    public string Folder => System.IO.Path.GetDirectoryName(RelativePath)?.Replace('\\', '/') ?? "";
+    public string Name { get { string path = RelativePath.Replace('\\', '/'); return path[(path.LastIndexOf('/') + 1)..]; } }
+    public string Folder { get { string path = RelativePath.Replace('\\', '/'); int slash = path.LastIndexOf('/'); return slash < 0 ? "" : path[..slash]; } }
     public string Extension => System.IO.Path.GetExtension(Name).ToLowerInvariant();
     public long Size { get; set; }
     public DateTime ModifiedUtc { get; set; }

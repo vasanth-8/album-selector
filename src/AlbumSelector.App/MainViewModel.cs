@@ -410,7 +410,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         var markers = ThumbnailStatus.Calculate(all); duplicateIds = markers.Duplicates; bestChoiceIds = markers.BestChoices;
         IEnumerable<Photo> query = all;
-        if (CurrentFolder is { } folder) query = query.Where(p => p.SourceId == folder.SourceId && (folder.RelativePath.Length == 0 || p.Folder == folder.RelativePath || p.Folder.StartsWith(folder.RelativePath + "/", StringComparison.Ordinal)));
+        if (CurrentFolder is { } folder) query = query.Where(new PhotoFolderScope(folder.SourceId, folder.RelativePath).Contains);
         if (CurrentCategory is not null) query = query.Where(p => p.Category == CurrentCategory);
         if (!string.IsNullOrWhiteSpace(Search)) query = query.Where(p => $"{p.RelativePath} {p.Category} {p.Tags} {p.Camera}".Contains(Search, StringComparison.OrdinalIgnoreCase));
         query = filter switch

@@ -31,6 +31,7 @@ public sealed class ViewerWindow : Window
     public ViewerWindow(MainViewModel model)
     {
         vm = model; DataContext = vm; Title = "Photo preview · Album Selector";
+        viewport.EnableSwipeNavigation(vm.Navigate);
         Width = 1160; Height = 820; MinWidth = 760; MinHeight = 560;
         Background = Brushes.Black; Foreground = Brushes.White; RequestedThemeVariant = ThemeVariant.Dark;
         var grid = new Grid { RowDefinitions = new("Auto,*,Auto,118") };

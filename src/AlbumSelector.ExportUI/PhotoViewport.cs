@@ -19,6 +19,14 @@ public sealed class PhotoViewport : UserControl
     private readonly Grid surface = new();
     public double Zoom { get; private set; } = 1;
     public event Action? ZoomChanged;
+    public void EnableSwipeNavigation(Action<int> navigate)
+    {
+        var swipe = new SwipeGestureRecognizer { CanHorizontallySwipe = Zoom <= 1 };
+        GestureRecognizers.Add(swipe);
+        ZoomChanged += () => swipe.CanHorizontallySwipe = Zoom <= 1;
+        // Gesture velocity follows scrolling, opposite to the finger's travel.
+        SwipeGestureEnded += (_, e) => { if (Zoom <= 1 && e.Velocity.X != 0) { navigate(e.Velocity.X > 0 ? 1 : -1); e.Handled = true; } };
+    }
     private Point? drag;
     private double? pinchStart;
     public PhotoViewport()

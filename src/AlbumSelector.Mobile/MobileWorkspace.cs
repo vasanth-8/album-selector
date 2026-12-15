@@ -32,6 +32,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
             await store.AddSourceAsync(new("mobile-imports", "Imported photographs", Path.Combine(workspaceDirectory, "Originals")));
             foreach (var photo in Photos) photo.PropertyChanged -= ReviewChanged;
             Photos.Clear(); Visible.Clear(); Current = null; lastReviews.Clear(); undo.Clear(); redo.Clear();
+            currentFolder = null; categoryFilter = null; OnPropertyChanged(nameof(CurrentFolder)); OnPropertyChanged(nameof(CategoryFilter));
             var restored = (await store.ReadPhotosAsync()).ToList(); await DriveProjectRepair.ConsolidateAsync(store, restored);
             foreach (var photo in restored) Attach(photo);
             initialized = true;
@@ -48,9 +49,35 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     private bool disposed;
     partial void OnBusyChanged(bool value) { if (value) idle = new(TaskCreationOptions.RunContinuationsAsynchronously); else idle?.TrySetResult(); }
     [ObservableProperty] private string? categoryFilter;
-    [ObservableProperty] private string? sourceFilter;
-    partial void OnCategoryFilterChanged(string? value) => Refresh();
-    partial void OnSourceFilterChanged(string? value) => Refresh();
+    [ObservableProperty] private PhotoFolderScope? currentFolder;
+    public string FolderLabel(PhotoFolderScope folder)
+    {
+        string name = Photos.FirstOrDefault(p => p.SourceId == folder.SourceId)?.SourceName ?? "Unavailable source";
+        var sameNames = Photos.Where(p => p.SourceName == name).Select(p => p.SourceId).Distinct().Order(StringComparer.Ordinal).ToArray();
+        if (sameNames.Length > 1) name += " (source " + (Array.IndexOf(sameNames, folder.SourceId) + 1) + ")";
+        return name + (folder.RelativePath.Length > 0 ? " / " + folder.RelativePath : "");
+    }
+    public string CurrentPhotoPath => Current is { } photo ? photo.SourceId == "mobile-imports" ? photo.Name : photo.RelativePath : "";
+    public string ViewScope => CurrentFolder is { } folder ? FolderLabel(folder) + " · includes subfolders"
+        : CategoryFilter is { } category ? "Category: " + category : "All sources and folders";
+    public IReadOnlyList<PhotoFolderScope> AvailableFolders()
+    {
+        var folders = new List<PhotoFolderScope>();
+        foreach (var source in Photos.GroupBy(p => p.SourceId))
+        {
+            folders.Add(new(source.Key, ""));
+            var paths = new SortedSet<string>(NaturalComparer.Instance);
+            if (source.Key != "mobile-imports") foreach (var photo in source)
+            {
+                string path = photo.Folder;
+                while (path.Length > 0) { paths.Add(path); int slash = path.LastIndexOf('/'); path = slash < 0 ? "" : path[..slash]; }
+            }
+            folders.AddRange(paths.Select(path => new PhotoFolderScope(source.Key, path)));
+        }
+        return folders;
+    }
+    partial void OnCategoryFilterChanged(string? value) { if (value is not null) { currentFolder = null; OnPropertyChanged(nameof(CurrentFolder)); } Refresh(); }
+    partial void OnCurrentFolderChanged(PhotoFolderScope? value) { if (value is not null) { categoryFilter = null; OnPropertyChanged(nameof(CategoryFilter)); } Refresh(); }
     public GoogleDriveService Drive { get; }
     public event Action? ThumbnailsInvalidated;
     private Task? restoringDrive;
@@ -79,7 +106,9 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         {
             await InitializeAsync(); Status = "Opening Drive link…";
             var imported = await Drive.ImportLinkAsync(link, Drive.ConnectNativeAsync, ct, new Progress<string>(text => Status = text));
-            var source = (await store.ReadSourcesAsync(ct)).FirstOrDefault(s => s.Kind == imported.Source.Kind && s.Location == imported.Source.Location) ?? imported.Source;
+            static string Key(PhotoSource source) => GoogleDriveService.ParseLink(source.Location).Id;
+            var source = (await store.ReadSourcesAsync(ct)).FirstOrDefault(s => s.Kind.StartsWith("drive", StringComparison.Ordinal) &&
+                (s.Location == imported.Source.Location || (Uri.IsWellFormedUriString(s.Location, UriKind.Absolute) && Key(s) == Key(imported.Source)))) ?? imported.Source;
             var known = Photos.Where(p => p.DriveId is not null).ToDictionary(p => p.DriveId!, StringComparer.Ordinal);
             var added = new List<Photo>(); var updated = new List<Photo>();
             foreach (var photo in imported.Photos)
@@ -195,7 +224,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string status = "Choose photographs to begin. Originals remain in their source library.";
     [ObservableProperty] private string search = "";
     [ObservableProperty] private string section = "Gallery";
-    public string Counts => $"{Photos.Count:N0} photographs · {Photos.Count(p => p.IsSelected):N0} selected";
+    public string Counts => $"{Photos.Count:N0} photographs · {Visible.Count:N0} visible · {Photos.Count(p => p.IsSelected):N0} selected";
     public bool HasCurrent => Current is not null;
     public int PreviewColumnSpan => Comparison is null ? 2 : 1;
     partial void OnComparisonChanged(Bitmap? value) => OnPropertyChanged(nameof(PreviewColumnSpan));
@@ -315,7 +344,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         var query = Photos.Where(p => $"{p.RelativePath} {p.Category} {p.Tags} {p.Camera}".Contains(Search, StringComparison.OrdinalIgnoreCase));
         if (Section == "Selected") query = query.Where(p => p.IsSelected);
         if (!string.IsNullOrEmpty(CategoryFilter)) query = query.Where(p => p.Category == CategoryFilter);
-        if (!string.IsNullOrEmpty(SourceFilter)) query = query.Where(p => p.SourceName == SourceFilter);
+        if (CurrentFolder is { } folder) query = query.Where(folder.Contains);
         if (Section == "Unselected") query = query.Where(p => !p.IsSelected);
         if (Section == "Favourites") query = query.Where(p => p.IsFavourite);
         if (Section == "Rejected") query = query.Where(p => p.IsRejected);
@@ -340,10 +369,11 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         finally { IsRefreshingView = false; }
         if (oldCurrent is not null) Current = desired.Contains(oldCurrent) ? oldCurrent : desired.ElementAtOrDefault(Math.Clamp(oldIndex, 0, Math.Max(0, desired.Length - 1)));
         OnPropertyChanged(nameof(Counts));
+        OnPropertyChanged(nameof(ViewScope));
         ThumbnailMarkersChanged?.Invoke();
         ViewRefreshed?.Invoke();
     }
-    partial void OnCurrentChanged(Photo? value) { OnPropertyChanged(nameof(HasCurrent)); OnPropertyChanged(nameof(PreviewSummary)); if (!IsRefreshingView) _ = LoadPreviewAsync(value); }
+    partial void OnCurrentChanged(Photo? value) { OnPropertyChanged(nameof(HasCurrent)); OnPropertyChanged(nameof(PreviewSummary)); OnPropertyChanged(nameof(CurrentPhotoPath)); if (!IsRefreshingView) _ = LoadPreviewAsync(value); }
     private async Task LoadPreviewAsync(Photo? value)
     {
         if (disposed) return;

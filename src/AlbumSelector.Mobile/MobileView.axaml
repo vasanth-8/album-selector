@@ -2,10 +2,11 @@
  xmlns:shared="using:AlbumSelector.ExportUI" xmlns:m="using:AlbumSelector.Mobile" xmlns:c="using:AlbumSelector.Core" x:Class="AlbumSelector.Mobile.MobileView" x:DataType="m:MobileWorkspace">
  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="12">
   <Grid ColumnDefinitions="*,Auto">
-   <StackPanel><TextBlock Text="Album Selector" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding Counts}" Opacity="0.7" FontSize="11"/></StackPanel>
-   <StackPanel Grid.Column="1"><Button Content="Import photos" Click="ImportClick" MinHeight="48"/><Button Content="Open Drive link" Click="OpenDriveClick" MinHeight="48"/></StackPanel>
+   <StackPanel><TextBlock Text="Album Selector" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding Counts}" TextWrapping="Wrap" Opacity="0.7" FontSize="11"/></StackPanel>
+   <StackPanel Grid.Column="1" Spacing="4" Width="116"><Button Content="Import photos" Click="ImportClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/><Button Content="Open Drive link" Click="OpenDriveClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/></StackPanel>
   </Grid>
-  <TextBox Grid.Row="1" Text="{Binding Search}" PlaceholderText="Search filenames or categories" Margin="0,12" MinHeight="48"/>
+  <StackPanel Grid.Row="1"><TextBlock x:Name="GalleryScope" Text="{Binding ViewScope}" TextWrapping="Wrap" MaxHeight="50" FontSize="11" Margin="0,6"/>
+   <TextBox Text="{Binding Search}" PlaceholderText="Search filenames or categories" Margin="0,0,0,12" MinHeight="48"/></StackPanel>
   <Grid Grid.Row="2" x:Name="ContentGrid" ColumnDefinitions="*" RowDefinitions="*,Auto">
    <ListBox x:Name="Gallery" ItemsSource="{Binding Visible}" SelectedItem="{Binding Current}" MinHeight="60">
     <ListBox.ItemTemplate><DataTemplate x:DataType="c:Photo">
@@ -22,9 +23,10 @@
    <ScrollViewer x:Name="Details" IsVisible="{Binding HasCurrent}" Grid.Row="1" MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
     <StackPanel Spacing="8" Margin="8">
      <TextBlock Text="{Binding Current.Name}" FontWeight="SemiBold"/>
+     <TextBlock Text="{Binding CurrentPhotoPath}" TextWrapping="Wrap" FontSize="11"/>
      <TextBlock Text="{Binding PreviewSummary}" FontSize="11"/>
-     <Button Content="Open large preview" Click="LargePreviewClick" MinHeight="48"/>
-     <WrapPanel><Button Content="← Previous" Click="PreviousClick" MinHeight="48"/><Button Content="Next →" Click="NextClick" MinHeight="48"/><Button Content="Fit" Click="FitClick" MinHeight="48"/></WrapPanel>
+     <Button Content="Open large preview" Click="LargePreviewClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+     <UniformGrid Rows="1" Columns="3"><Button Content="← Previous" Click="PreviousClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/><Button Content="Fit" Click="FitClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/><Button Content="Next →" Click="NextClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/></UniformGrid>
      <CheckBox Content="Keep this photograph" IsChecked="{Binding Current.IsSelected, Mode=TwoWay}" MinHeight="48"/>
      <Grid ColumnDefinitions="*,*"><shared:PhotoViewport x:Name="MainPreview" Grid.ColumnSpan="{Binding PreviewColumnSpan}" Source="{Binding Preview}" Height="220"/>
       <Image Grid.Column="1" Source="{Binding Comparison}" MaxHeight="190" Stretch="Uniform"/></Grid>
@@ -33,9 +35,9 @@
       <ListBox.ItemsPanel><ItemsPanelTemplate><VirtualizingStackPanel Orientation="Horizontal"/></ItemsPanelTemplate></ListBox.ItemsPanel>
       <ListBox.ItemTemplate><DataTemplate x:DataType="c:Photo"><StackPanel Width="96"><m:MobileTile Width="88" Height="65"/><TextBlock Text="{Binding Name}" FontSize="10" TextTrimming="CharacterEllipsis"/></StackPanel></DataTemplate></ListBox.ItemTemplate>
      </ListBox>
-     <WrapPanel><Button Content="Compare with next photo" Click="CompareClick" MinHeight="48"/>
-      <Button Content="Recommend manually" Click="RecommendClick" MinHeight="48"/>
-      <Button Content="Keep / unkeep" Click="KeepClick" MinHeight="48"/></WrapPanel>
+     <UniformGrid Rows="1" Columns="3"><Button Content="Compare" ToolTip.Tip="Compare with the next photograph" Click="CompareClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+      <Button Content="Preferred" ToolTip.Tip="Toggle your preferred photograph" Click="RecommendClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+      <Button Content="Keep/unkeep" Click="KeepClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/></UniformGrid>
      <TextBox Text="{Binding Current.Category}" PlaceholderText="Category" MinHeight="48"/>
      <TextBox Text="{Binding Current.Tags}" PlaceholderText="Tags" MinHeight="48"/>
      <CheckBox Content="Favourite" IsChecked="{Binding Current.IsFavourite, Mode=TwoWay}" MinHeight="48"/>
@@ -48,11 +50,11 @@
   </Grid>
   <StackPanel Grid.Row="3"><ProgressBar IsIndeterminate="True" IsVisible="{Binding Busy}" Height="4"/><TextBlock Text="{Binding Status}" TextWrapping="Wrap" Margin="0,8" MaxHeight="70" FontSize="12"/></StackPanel>
   <UniformGrid Grid.Row="4" Rows="1" Columns="5">
-   <Button Content="Sources" Click="ImportClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
-   <Button Content="Gallery" Click="GalleryClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
-   <Button Content="Best Shots" Click="AnalyseClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
-   <Button Content="Selected" Click="SelectedClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
-   <Button Content="More" Click="MoreClick" MinHeight="48" FontSize="11" Padding="4" HorizontalAlignment="Stretch"/>
+   <Button Content="Sources" Click="SourcesClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+   <Button Content="Gallery" Click="GalleryClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+   <Button Content="Best Shots" Click="AnalyseClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+   <Button Content="Selected" Click="SelectedClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+   <Button Content="More" Click="MoreClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
   </UniformGrid>
  </Grid>
 </UserControl>
