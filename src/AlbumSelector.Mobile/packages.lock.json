@@ -131,14 +131,14 @@
       "albumselector.exportui": {
         "type": "Project",
         "dependencies": {
-          "AlbumSelector.Services": "[0.4.0, )",
+          "AlbumSelector.Services": "[0.4.11, )",
           "Avalonia": "[12.2.1, )"
         }
       },
       "albumselector.services": {
         "type": "Project",
         "dependencies": {
-          "AlbumSelector.Core": "[0.4.0, )",
+          "AlbumSelector.Core": "[0.4.11, )",
           "DocumentFormat.OpenXml": "[3.3.0, )",
           "MetadataExtractor": "[2.9.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",

@@ -17,21 +17,16 @@ namespace AlbumSelector.App;
 public sealed class ViewerWindow : Window
 {
     private readonly MainViewModel vm;
-    private readonly Grid photoSurface = new();
-    private readonly Image image = new() { Name = "PreviewImage", Stretch = Stretch.Uniform, Focusable = true, FocusAdorner = null, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
-    private readonly ScrollViewer scroll = new() { Name = "PhotoScroll", HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto };
+    private readonly AlbumSelector.ExportUI.PhotoViewport viewport = new();
+    private Image image => viewport.Image;
+    private ScrollViewer scroll => viewport.Scroll;
     private readonly ListBox filmstrip;
     private readonly TextBlock position = new() { Foreground = Brushes.White, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(12, 0) };
     private readonly CheckBox selected;
     private readonly Button previous, next;
     private Photo? displayed;
     private bool synchronizing;
-    private double zoom = 1;
-    private Point? drag;
-    private Point? stripStart;
-    private Vector stripOffset;
-    private bool stripDragging;
-    private Photo? stripPhoto;
+    private double zoom => viewport.Zoom;
 
     public ViewerWindow(MainViewModel model)
     {
@@ -55,7 +50,7 @@ public sealed class ViewerWindow : Window
         selected.Bind(CheckBox.IsCheckedProperty, new Binding("Current.IsSelected") { Mode = BindingMode.TwoWay });
         toolbar.Children.Add(selected); toolbar.Children.Add(position);
         grid.Children.Add(new Border { Background = new SolidColorBrush(Color.Parse("#1A232E")), Padding = new Thickness(12, 5), Child = toolbar });
-        photoSurface.Children.Add(image); scroll.Content = photoSurface; Grid.SetRow(scroll, 1); grid.Children.Add(scroll);
+        Grid.SetRow(viewport, 1); grid.Children.Add(viewport);
         var caption = new TextBlock { Name = "PreviewCaption", Margin = new Thickness(16, 7), Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis };
         caption.Bind(TextBlock.TextProperty, new Binding("Current.Name"));
         var previewStatus = new TextBlock
@@ -91,42 +86,7 @@ public sealed class ViewerWindow : Window
         Closed += (_, _) => { vm.SetAdjacentPreloading(false); vm.PreviewChanged -= Resize; vm.PropertyChanged -= ModelChanged; vm.ViewRefreshed -= RefreshNavigation; };
         // Tunnel before ListBox, ScrollViewer or button focus navigation can consume Left/Right/Space.
         AddHandler(KeyDownEvent, HandleKey, RoutingStrategies.Tunnel);
-        scroll.AddHandler(PointerWheelChangedEvent, (_, e) => { ZoomAt(zoom * Math.Pow(1.15, e.Delta.Y), e.GetPosition(scroll)); e.Handled = true; }, RoutingStrategies.Tunnel);
-        scroll.AddHandler(PointerPressedEvent, (_, e) =>
-        {
-            if (!e.GetCurrentPoint(scroll).Properties.IsLeftButtonPressed || zoom <= 1 || OnScrollbar(e.Source)) return;
-            image.Focus(); drag = e.GetPosition(scroll); e.Pointer.Capture(scroll); e.Handled = true;
-        }, RoutingStrategies.Tunnel);
-        scroll.AddHandler(PointerMovedEvent, (_, e) => { if (drag is { } start) { var point = e.GetPosition(scroll); scroll.Offset += start - point; drag = point; e.Handled = true; } }, RoutingStrategies.Tunnel);
-        scroll.AddHandler(PointerReleasedEvent, (_, e) => { if (drag is null) return; drag = null; e.Pointer.Capture(null); e.Handled = true; }, RoutingStrategies.Tunnel);
-        scroll.PointerCaptureLost += (_, _) => drag = null;
-        ScrollViewer? StripScroll() => filmstrip.GetVisualDescendants().OfType<ScrollViewer>().FirstOrDefault();
-        filmstrip.AddHandler(PointerWheelChangedEvent, (_, e) =>
-        {
-            if (StripScroll() is not { } strip) return;
-            strip.Offset = new Vector(strip.Offset.X - (e.Delta.X != 0 ? e.Delta.X : e.Delta.Y) * 100, 0); e.Handled = true;
-        }, RoutingStrategies.Tunnel);
-        filmstrip.AddHandler(PointerPressedEvent, (_, e) =>
-        {
-            if (!e.GetCurrentPoint(filmstrip).Properties.IsLeftButtonPressed || OnScrollbar(e.Source) || StripScroll() is not { } strip) return;
-            stripStart = e.GetPosition(filmstrip); stripOffset = strip.Offset; stripDragging = false;
-            stripPhoto = (e.Source as Control)?.DataContext as Photo; e.Pointer.Capture(filmstrip); e.Handled = true;
-        }, RoutingStrategies.Tunnel);
-        filmstrip.AddHandler(PointerMovedEvent, (_, e) =>
-        {
-            if (stripStart is not { } start || StripScroll() is not { } strip) return;
-            double delta = e.GetPosition(filmstrip).X - start.X;
-            if (Math.Abs(delta) > 6) stripDragging = true;
-            if (stripDragging) strip.Offset = new Vector(stripOffset.X - delta, 0);
-            e.Handled = true;
-        }, RoutingStrategies.Tunnel);
-        filmstrip.AddHandler(PointerReleasedEvent, (_, e) =>
-        {
-            if (stripStart is null) return;
-            if (!stripDragging && stripPhoto is not null) vm.Current = stripPhoto;
-            stripStart = null; stripPhoto = null; e.Pointer.Capture(null); e.Handled = true;
-        }, RoutingStrategies.Tunnel);
-        filmstrip.PointerCaptureLost += (_, _) => { stripStart = null; stripPhoto = null; };
+        AlbumSelector.ExportUI.FilmstripInput.Attach(filmstrip, photo => vm.Current = photo, () => vm.IsRefreshingView);
         image.DoubleTapped += (_, _) => Fit();
         Opened += (_, _) => { RefreshNavigation(); Resize(); image.Focus(); vm.SetAdjacentPreloading(true); };
     }
@@ -168,25 +128,7 @@ public sealed class ViewerWindow : Window
     }
     private void ToggleFullscreen() => WindowState = WindowState == WindowState.FullScreen ? WindowState.Normal : WindowState.FullScreen;
     private static bool OnScrollbar(object? source) => source is Control control && (control is ScrollBar || control.FindAncestorOfType<ScrollBar>() is not null);
-    private void ZoomAt(double value, Point viewportPoint)
-    {
-        var anchor = scroll.TranslatePoint(viewportPoint, image) ?? default;
-        double x = anchor.X / Math.Max(1, image.Bounds.Width), y = anchor.Y / Math.Max(1, image.Bounds.Height);
-        zoom = Math.Clamp(value, 1, 8); Resize();
-        // Extent and scrollbar geometry settle during layout; correct against the arranged image.
-        for (int pass = 0; pass < 3; pass++)
-        {
-            scroll.UpdateLayout();
-            if (image.TranslatePoint(new Point(x * image.Bounds.Width, y * image.Bounds.Height), scroll) is { } target)
-                scroll.Offset += target - viewportPoint;
-        }
-    }
-    private void Fit() { zoom = 1; scroll.Offset = default; Resize(); }
-    private void Resize()
-    {
-        image.Width = Math.Max(1, scroll.Bounds.Width - 24) * zoom;
-        image.Height = Math.Max(1, scroll.Bounds.Height - 24) * zoom;
-        photoSurface.Width = image.Width; photoSurface.Height = image.Height;
-        scroll.Cursor = new Cursor(zoom > 1 ? StandardCursorType.SizeAll : StandardCursorType.Arrow);
-    }
+    private void ZoomAt(double value, Point point) => viewport.ZoomAt(value, point);
+    private void Fit() => viewport.Fit();
+    private void Resize() => viewport.Resize();
 }

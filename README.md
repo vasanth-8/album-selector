@@ -6,11 +6,11 @@ Album Selector is a local-first application for reviewing photographs, choosing 
 
 Built with **C#, .NET 10, Avalonia UI, SQLite, SkiaSharp, and local ONNX inference**. Original photographs are never edited or deleted.
 
-**Status: development build 0.4.11.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
+**Status: development build 0.4.12.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform fix status](docs/PLATFORM_FIX_STATUS.md), [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
 
 ## Mobile and downloads
 
-No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.11/` folder; generated assets are excluded from Git.
+No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.12/` folder; generated assets are excluded from Git.
 
 | Platform | Availability |
 |---|---|
@@ -18,12 +18,12 @@ No public GitHub repository or Releases URL has been configured. Only actually g
 | Windows ARM64 | Cross-built unsigned setup/portable packages; native ARM64 validation pending |
 | macOS Apple Silicon / Intel | Native DMG scripts and CI; native validation pending |
 | Linux x64 / ARM64 | tar/DEB scripts and optional AppImage/RPM tools; native validation pending |
-| Android ARM64 | Development-key APK for Android 12+ in release/v0.4.0; 0.4.11 is a desktop patch |
-| Android universal | ARM64 + x64 development APK in release/v0.4.0; emulator evidence recorded separately |
+| Android ARM64 | Included in the universal APK for Android 12+ |
+| Android universal | ARM64 + x64 development APK; emulator evidence recorded separately |
 | Android AAB | Unsigned store-input artifact; not directly installable |
 | iPhone / iPad | Mac/Xcode, complete native adapters and Apple signing required; no installable IPA |
 
-Mobile includes virtualized thumbnails, private stream imports, autosaved reviews, four analysis modes, comparison/zoom, weights, themes, selected-filename exports, original ZIP exports and explicit metadata snapshots. Mobile OAuth, native sharing, full Photos/Files edge cases and automatic sync remain incomplete.
+Mobile includes Drive links, native Android Google authorization, virtualized thumbnails, private file/folder imports, autosaved reviews, bulk selection/undo, filters/sorting, four analysis modes, inline recommendation/duplicate badges, shared preview zoom/pan/filmstrips, comparison, weights, themes, filename exports, original ZIP exports and review snapshots. Android OAuth requires package/certificate registration; live sign-in validation is pending. iOS authorization, native sharing, full Photos/Files edge cases and automatic sync remain incomplete. See [Google setup](docs/GOOGLE_OAUTH_SETUP.md).
 
 ```powershell
 ./setup_android.ps1 -JavaSdkDirectory 'C:\path\to\jdk-21'

@@ -12,7 +12,7 @@ The distributor must enable Drive API in a Google Cloud project and provide an A
 
 This file is ignored by Git and excluded from source archives. The desktop project copies it into published binaries only when supplied. No real key is included in this development release. Alternatively, enter a key in the public-link dialog. Remember API key stores it in the app's local data directory, separate from projects and export manifests; unchecked means session-only. This API key is not an OAuth credential or a Google password. Never use an OAuth client secret in this field.
 
-Public sources retain the `public-drive:` source-ID prefix through SQLite and export snapshots so a reopened project cannot accidentally fall back to authenticated access. Public requests never read or write the OAuth credential store. API keys are sent in the `X-Goog-Api-Key` header only to the Drive API origin, not thumbnail hosts or URL query strings.
+Public sources retain the `public-drive:` source-ID prefix through SQLite and export snapshots. Public requests do not read or write the OAuth credential store. When public access becomes unavailable, an already connected OAuth session or configured native authorization adapter can retry with authenticated access while retaining the same photograph IDs and reviews. API keys are sent in the `X-Goog-Api-Key` header only to the Drive API origin, not thumbnail hosts or URL query strings.
 
 Automated HTTP-handler and actual Avalonia dialog tests cover listing, pagination, recursive resource keys, individual images, permissions, project reopen, expired thumbnails and byte-for-byte original export. A real API key and public test link are still needed for live Google validation.
 
@@ -43,3 +43,18 @@ Official references:
 - https://support.google.com/cloud/answer/9110914
 
 Mock tests verify pagination, all-drives flags, bearer authentication, retry/permission handling, URL parsing and missing configuration. They do not establish live operation, Google approval or production OAuth security audit completion.
+
+## Android authorization
+
+Android uses Google's native AuthorizationClient SDK for the same read-only Drive scope. A Desktop OAuth JSON cannot configure Android authorization. In the same Google Cloud project, enable Drive API, configure the consent screen/test users, and create an **Android OAuth client** with:
+
+- Package: `com.albumselector.app`
+- Current development APK signing certificate SHA-1: `50:B1:15:BF:55:1F:BC:CF:5C:C2:85:E6:34:F0:92:09:8A:81:9A:46`
+
+This fingerprint was verified against the APK signing certificate, not its public-key digest. Verify each APK with `apksigner verify --print-certs` or its SIGNATURE_REPORT.txt. Register production keystore and Google Play app-signing fingerprints separately when those keys are used. Android clients have no desktop client secret to embed; package/certificate registration authorizes the native SDK.
+
+Use **Open Drive link** in the mobile app. With a public-access API key configured, it tries public access first; otherwise it requests Google authorization. Account selection/consent appears when required. Access tokens stay in memory and are reacquired through Google Play services on reopen/expiry. Projects and manifests contain no tokens. Cancelling authorization cancels the import without adding partial photograph records. The Google account needs access to the linked files and must be permitted by the consent screen while the Cloud project is in testing.
+
+Implementation/build tests and mocked remote workflow tests are separate from live sign-in validation, pending Cloud registration and an authorized test account. iOS needs a separate native adapter and platform OAuth registration; no private iOS Drive sign-in is claimed.
+
+Reference: [Google's Android authorization guide](https://developer.android.com/identity/authorization).

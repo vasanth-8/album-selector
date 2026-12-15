@@ -8,6 +8,8 @@ using Avalonia.Platform.Storage;
 using Avalonia.Input.GestureRecognizers;
 using Avalonia.Input;
 using AlbumSelector.ExportUI;
+using Avalonia.VisualTree;
+using System.ComponentModel;
 
 namespace AlbumSelector.Mobile;
 
@@ -15,14 +17,40 @@ public partial class MobileView : UserControl
 {
     private MobileWorkspace Vm => (MobileWorkspace)DataContext!;
     private CopyConflictOptions? copyOptions;
+    private bool syncingFilmstrip;
+    private MobilePreview? largePreview;
+    private void LargePreviewClick(object? sender, RoutedEventArgs e)
+    {
+        if (largePreview is not null || Vm.Current is null) return;
+        var root = (Grid)Content!;
+        largePreview = new MobilePreview(Vm, () => { if (largePreview is null) return; root.Children.Remove(largePreview); largePreview.Dispose(); largePreview = null; });
+        Grid.SetRowSpan(largePreview, 5); root.Children.Add(largePreview);
+    }
+    private void UpdateFilmstrip()
+    {
+        var strip = this.FindControl<ListBox>("PreviewFilmstrip")!;
+        if (ReferenceEquals(strip.SelectedItem, Vm.Current)) return;
+        syncingFilmstrip = true;
+        try { strip.SelectedItem = Vm.Current; if (Vm.Current is not null) strip.ScrollIntoView(Vm.Current); }
+        finally { syncingFilmstrip = false; }
+    }
+    private void ReviewModelChanged(object? sender, PropertyChangedEventArgs e)
+    {
+        if (e.PropertyName != nameof(MobileWorkspace.Current)) return;
+        this.FindControl<PhotoViewport>("MainPreview")!.Fit(); UpdateFilmstrip();
+        Avalonia.Threading.Dispatcher.UIThread.Post(() => this.FindControl<ScrollViewer>("Details")!.Offset = default, Avalonia.Threading.DispatcherPriority.Background);
+    }
     public MobileView()
     {
         AvaloniaXamlLoader.Load(this);
-        var preview = this.FindControl<Image>("MainPreview")!;
+        var preview = this.FindControl<PhotoViewport>("MainPreview")!;
         var zoom = this.FindControl<Slider>("Zoom")!;
-        preview.DoubleTapped += (_, _) => zoom.Value = zoom.Value > 1 ? 1 : 2;
-        preview.GestureRecognizers.Add(new PinchGestureRecognizer());
-        preview.Pinch += (_, e) => zoom.Value = Math.Clamp(e.Scale, 1, 5);
+        var strip = this.FindControl<ListBox>("PreviewFilmstrip")!;
+        strip.SelectionChanged += (_, _) => { if (!syncingFilmstrip && !Vm.IsRefreshingView && strip.SelectedItem is Photo photo) Vm.Current = photo; };
+        FilmstripInput.Attach(strip, photo => Vm.Current = photo, () => Vm.IsRefreshingView);
+        preview.ZoomChanged += () => zoom.Value = preview.Zoom; zoom.ValueChanged += (_, _) => { if (Math.Abs(preview.Zoom - zoom.Value) > .001) preview.ZoomAt(zoom.Value, new Point(preview.Scroll.Bounds.Width / 2, preview.Scroll.Bounds.Height / 2)); };
+
+
         preview.GestureRecognizers.Add(new SwipeGestureRecognizer { CanHorizontallySwipe = true });
         preview.SwipeGestureEnded += (_, e) =>
         {
@@ -30,7 +58,8 @@ public partial class MobileView : UserControl
             int index = Vm.Visible.IndexOf(Vm.Current);
             Vm.Current = Vm.Visible[Math.Clamp(index + (e.Velocity.X < 0 ? 1 : -1), 0, Vm.Visible.Count - 1)];
         };
-        AttachedToVisualTree += async (_, _) => await Guard(Vm.InitializeAsync);
+        AttachedToVisualTree += async (_, _) => { Vm.PropertyChanged += ReviewModelChanged; Vm.ViewRefreshed += UpdateFilmstrip; await Guard(Vm.InitializeAsync); UpdateFilmstrip(); };
+        DetachedFromVisualTree += (_, _) => { Vm.PropertyChanged -= ReviewModelChanged; Vm.ViewRefreshed -= UpdateFilmstrip; largePreview?.Dispose(); largePreview = null; };
         SizeChanged += (_, e) =>
         {
             var grid = this.FindControl<Grid>("ContentGrid")!; var details = this.FindControl<ScrollViewer>("Details")!;
@@ -45,6 +74,9 @@ public partial class MobileView : UserControl
         try { await action(); }
         catch (Exception e) { Vm.Status = e is UnauthorizedAccessException ? "Photo access was revoked. Choose the photographs again." : e.Message; }
     }
+    private void PreviousClick(object? sender, RoutedEventArgs e) => Vm.Navigate(-1);
+    private void NextClick(object? sender, RoutedEventArgs e) => Vm.Navigate(1);
+    private void FitClick(object? sender, RoutedEventArgs e) => this.FindControl<PhotoViewport>("MainPreview")!.Fit();
     private async void ImportClick(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
         var top = TopLevel.GetTopLevel(this)!;
@@ -55,21 +87,114 @@ public partial class MobileView : UserControl
             FileTypeFilter = [FilePickerFileTypes.ImageAll]
         });
         if (files.Count == 0) return;
-        foreach (var file in files)
+        await Vm.ImportBatchAsync(async ct =>
         {
-            using (file)
+            foreach (var file in files)
             {
-                var properties = await file.GetBasicPropertiesAsync();
-                await Vm.ImportAsync(new(PhotoReferenceKind.ContentUri, file.Path.ToString(), file.Name, (long?)properties.Size),
-                    _ => file.OpenReadAsync(), CancellationToken.None);
+                using (file)
+                {
+                    var properties = await file.GetBasicPropertiesAsync();
+                    await Vm.ImportAsync(new(PhotoReferenceKind.ContentUri, file.Path.ToString(), file.Name, (long?)properties.Size),
+                        _ => file.OpenReadAsync(), ct);
+                }
             }
-        }
-        Vm.Status = "Imported byte copies into private app storage. Deleting the app removes these copies; source originals are preserved.";
+            Vm.Status = "Imported byte copies into private app storage. Deleting the app removes these copies; source originals are preserved.";
+        });
     });
+    private async Task ImportFolderAsync()
+    {
+        var provider = TopLevel.GetTopLevel(this)!.StorageProvider;
+        if (!provider.CanPickFolder) { Vm.Status = "This photo provider supports individual photographs only. Use Import photos or a Drive folder link."; return; }
+        var folders = await provider.OpenFolderPickerAsync(new() { Title = "Import photograph folders", AllowMultiple = true });
+        await Vm.ImportBatchAsync(async ct =>
+        {
+            foreach (var folder in folders)
+            {
+                using (folder)
+                {
+                    var id = "mobile-folder:" + Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(System.Text.Encoding.UTF8.GetBytes(folder.Path.ToString())));
+                    var source = new PhotoSource(id, folder.Name, folder.Path.ToString(), "mobile-folder");
+                    await Walk(folder, "", 0);
+                    async Task Walk(IStorageFolder current, string prefix, int depth)
+                    {
+                        if (depth > 64) throw new IOException("The folder hierarchy exceeds 64 levels.");
+                        await foreach (var item in current.GetItemsAsync().WithCancellation(ct))
+                        {
+                            using (item)
+                            {
+                                string relative = prefix + item.Name;
+                                if (item is IStorageFolder child) await Walk(child, relative + "/", depth + 1);
+                                else if (item is IStorageFile file && LocalPhotoSource.Extensions.Contains(Path.GetExtension(file.Name).ToLowerInvariant()))
+                                {
+                                    Vm.Status = "Importing " + relative;
+                                    var properties = await file.GetBasicPropertiesAsync();
+                                    await Vm.ImportAsync(new(PhotoReferenceKind.ContentUri, file.Path.ToString(), file.Name, (long?)properties.Size), _ => file.OpenReadAsync(), ct, source, relative);
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+            if (folders.Count > 0) Vm.Status = "Folders imported. Category exports retain their original folder hierarchy. Originals remain unchanged.";
+        });
+    }
+    private async void OpenDriveClick(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        var link = new TextBox { PlaceholderText = "Paste a Google Drive photograph or folder link" };
+        var key = new TextBox { PlaceholderText = "Optional public-access API key", PasswordChar = '●' };
+        var remember = new CheckBox { Content = "Remember API key on this device" };
+        var open = new Button { Content = "Open link", MinHeight = 48 }; var cancel = new Button { Content = "Cancel", MinHeight = 48 };
+        var error = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
+        var panel = new StackPanel
+        {
+            Spacing = 10,
+            Children = { new TextBlock { Text = "Open Drive link", FontSize = 22 },
+            new TextBlock { Text = "Paste a sharing link. Google will ask you to sign in if needed. Your originals stay in Drive.", TextWrapping = Avalonia.Media.TextWrapping.Wrap }, link,
+            new Expander { Header = "Connection settings", Content = new StackPanel { Children = { key, remember } } }, error, open, cancel }
+        };
+        var input = await CopyConflictDialogs.ShowAsync<string?>(this, panel, done =>
+        {
+            cancel.Click += (_, _) => done(null);
+            open.Click += (_, _) => { try { GoogleDriveService.ParseLink(link.Text?.Trim() ?? ""); GoogleDriveService.ValidatePublicApiKey(key.Text); done(link.Text!.Trim()); } catch (FormatException ex) { error.Text = ex.Message; } };
+        }, "Open Drive link");
+        if (input is null) return;
+        if (!string.IsNullOrWhiteSpace(key.Text)) { Vm.Drive.PublicApiKey = key.Text.Trim(); if (remember.IsChecked == true) await File.WriteAllTextAsync(Path.Combine(AppPaths.Data, "drive-public.json"), System.Text.Json.JsonSerializer.Serialize(new { ApiKey = key.Text.Trim() })); }
+        await Vm.OpenDriveLinkAsync(input);
+    });
+    private async Task<string?> TextInputAsync(string title)
+    {
+        var input = new TextBox { PlaceholderText = title }; var ok = new Button { Content = "Apply", MinHeight = 48 }; var cancel = new Button { Content = "Cancel", MinHeight = 48 };
+        return await CopyConflictDialogs.ShowAsync<string?>(this, new StackPanel { Spacing = 12, Children = { new TextBlock { Text = title, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, input, ok, cancel } }, done =>
+        { ok.Click += (_, _) => done(input.Text?.Trim()); cancel.Click += (_, _) => done(null); }, title);
+    }
+    private async Task ChooseFilterAsync(bool source)
+    {
+        var values = (source ? Vm.Photos.Select(p => p.SourceName) : Vm.Photos.Select(p => p.Category)).Where(s => s.Length > 0).Distinct().Order().ToArray();
+        var list = new ListBox { ItemsSource = new[] { "All" }.Concat(values), Height = 320 };
+        string? value = await CopyConflictDialogs.ShowAsync<string?>(this, list, done => list.SelectionChanged += (_, _) => { if (list.SelectedItem is string text) done(text); }, source ? "Filter by source" : "Filter by category");
+        if (value is null) return;
+        if (source) Vm.SourceFilter = value == "All" ? null : value; else Vm.CategoryFilter = value == "All" ? null : value;
+    }
+    private async Task OpenProjectFileAsync()
+    {
+        var files = await TopLevel.GetTopLevel(this)!.StorageProvider.OpenFilePickerAsync(new() { Title = "Open Album Selector project", AllowMultiple = false });
+        if (files.Count == 0) return;
+        string path = Path.Combine(AppPaths.Data, "Projects", CategoryMapper.SafeSegment(Path.GetFileNameWithoutExtension(files[0].Name)) + ".albumproject"); Directory.CreateDirectory(Path.GetDirectoryName(path)!); path = ExportService.UniquePath(path);
+        using var file = files[0]; await using (var input = await file.OpenReadAsync()) await using (var output = File.Create(path)) await input.CopyToAsync(output);
+        await Vm.OpenProjectAsync(path);
+    }
+    private async Task BackupProjectFileAsync()
+    {
+        var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new() { Title = "Save project backup", SuggestedFileName = "Album-backup.albumproject", DefaultExtension = "albumproject" });
+        if (file is null) return;
+        string temp = Path.Combine(AppPaths.Cache, Guid.NewGuid().ToString("N") + ".albumproject");
+        try { await Vm.BackupProjectAsync(temp); using (file) { await using var input = File.OpenRead(temp); await using var output = await file.OpenWriteAsync(); await input.CopyToAsync(output); } }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
     private void GalleryClick(object? sender, RoutedEventArgs e) { Vm.Current = null; Vm.Section = "Gallery"; Vm.Refresh(); }
     private void SelectedClick(object? sender, RoutedEventArgs e) { Vm.Current = null; Vm.Section = "Selected"; Vm.Refresh(); }
     private async void AnalyseClick(object? sender, RoutedEventArgs e) => await Guard(Vm.AnalyseAsync);
-    private async void CompareClick(object? sender, RoutedEventArgs e) => await Guard(Vm.PinComparisonAsync);
+    private async void CompareClick(object? sender, RoutedEventArgs e) => await Guard(async () => { await Vm.PinComparisonAsync(); Vm.Navigate(1); });
     private void RecommendClick(object? sender, RoutedEventArgs e)
     {
         if (Vm.Current is not { } p) return;
@@ -84,14 +209,40 @@ public partial class MobileView : UserControl
         var menu = new ContextMenu();
         void Item(string title, Func<Task> action, MenuItem? group = null)
         { var item = new MenuItem { Header = title, MinHeight = 48 }; item.Click += async (_, _) => await Guard(action); if (group is null) menu.Items.Add(item); else group.Items.Add(item); }
-        MenuItem Group(string title) { var group = new MenuItem { Header = title, MinHeight = 48 }; menu.Items.Add(group); return group; }
-        var appearance = Group("Appearance");
+        MenuItem Group(string title, MenuItem? parent = null) { var group = new MenuItem { Header = title, MinHeight = 48 }; if (parent is null) menu.Items.Add(group); else parent.Items.Add(group); return group; }
+        var sources = Group("Sources and filters");
+        Item("Refresh Drive sources", Vm.RefreshDriveAsync, sources);
+        Item("Import local folder", ImportFolderAsync, sources);
+        if (Vm.Busy) Item("Cancel current task", () => { Vm.CancelCurrentTask(); return Task.CompletedTask; });
+        var project = Group("Projects"); Item("New project", Vm.NewProjectAsync, project); Item("Open project", OpenProjectFileAsync, project); Item("Save project / backup", BackupProjectFileAsync, project);
+        Item("Recent projects", async () =>
+        {
+            var root = Path.Combine(AppPaths.Data, "Projects");
+            var paths = (Directory.Exists(root) ? Directory.EnumerateFiles(root, "*.albumproject") : []).Append(Path.Combine(AppPaths.Data, "Mobile.albumproject")).Where(File.Exists).OrderByDescending(File.GetLastWriteTimeUtc).Take(20).ToArray();
+            var list = new ListBox { ItemsSource = paths.Select(Path.GetFileNameWithoutExtension).ToArray(), Height = 320 };
+            int? choice = await CopyConflictDialogs.ShowAsync<int?>(this, list, done => list.SelectionChanged += (_, _) => done(list.SelectedIndex), "Recent projects");
+            if (choice is >= 0 && choice < paths.Length) await Vm.OpenProjectAsync(paths[choice.Value]);
+        }, project);
+        var selection = Group("Selection and review");
+        Item("Select all visible", () => Vm.BulkReviewAsync(Vm.Visible, p => p.IsSelected = true), selection);
+        Item("Clear visible selection", () => Vm.BulkReviewAsync(Vm.Visible, p => p.IsSelected = false), selection);
+        Item("Invert visible selection", () => Vm.BulkReviewAsync(Vm.Visible, p => p.IsSelected = !p.IsSelected), selection);
+        Item("Undo", Vm.UndoAsync, selection); Item("Redo", Vm.RedoAsync, selection);
+        Item("Assign category to selected", async () => { var category = await TextInputAsync("Category name"); if (category is not null) await Vm.BulkReviewAsync(Vm.Photos.Where(p => p.IsSelected), p => p.Category = category); }, selection);
+        Item("Filter by category", () => ChooseFilterAsync(false), sources); Item("Filter by source", () => ChooseFilterAsync(true), sources);
+        var library = Group("Library view");
+        foreach (string section in new[] { "Gallery", "Selected", "Unselected", "Favourites", "Rejected", "4+ stars" }) Item(section, () => { Vm.Section = section; return Task.CompletedTask; }, library);
+        var sorting = Group("Sort photographs");
+        foreach (string order in new[] { "Filename", "Capture date", "Modified date", "Rating", "Quality", "Size", "Selection order", "Category" }) Item(order, () => { Vm.Sort = order; return Task.CompletedTask; }, sorting);
+        Item("Reverse sort order", () => { Vm.Descending = !Vm.Descending; return Task.CompletedTask; }, sorting);
+        var settings = Group("Settings");
+        var appearance = Group("Appearance", settings);
         foreach (string theme in new[] { "System", "Light", "Dark" }) Item("Theme: " + theme, () => { MobileApp.SetTheme(theme); return Task.CompletedTask; }, appearance);
-        var analysis = Group("Analysis mode");
+        var analysis = Group("Analysis");
         foreach (var mode in Enum.GetValues<AnalysisMode>()) Item("Analysis: " + mode, () => { Vm.Mode = mode; Vm.SavePreferences(); Vm.Status = "Analysis mode: " + mode; return Task.CompletedTask; }, analysis);
-        Item("Configure quality weights", () => { ShowWeights(); return Task.CompletedTask; });
-        Item("Find duplicates", Vm.FindDuplicatesAsync);
-        var performance = Group("Performance");
+        Item("Configure quality weights", () => { ShowWeights(); return Task.CompletedTask; }, analysis);
+        Item("Find duplicates", Vm.FindDuplicatesAsync, analysis);
+        var performance = Group("Performance", settings);
         foreach (var preset in Enum.GetValues<ResourcePreset>()) Item("Performance: " + preset, () => { Vm.Policy = Vm.Policy with { Preset = preset }; Vm.SavePreferences(); return Task.CompletedTask; }, performance);
         Item("Toggle analysis only while charging", () => { Vm.Policy = Vm.Policy with { ChargingOnly = !Vm.Policy.ChargingOnly }; Vm.SavePreferences(); Vm.Status = "Analysis only while charging: " + Vm.Policy.ChargingOnly; return Task.CompletedTask; }, performance);
         var exports = Group("Export selected");
@@ -99,11 +250,11 @@ public partial class MobileView : UserControl
         foreach (string format in new[] { "csv", "txt", "json", "xlsx", "pdf" }) Item("Export selected: " + format, () => ExportAsync(format), exports);
         Item("Export selected originals as ZIP", ExportOriginalsAsync, exports);
         Item("Preview original ZIP filenames", () => ExportOriginalsAsync(true), exports);
-        var projects = Group("Review snapshots");
+        var projects = Group("Review snapshots", project);
         Item("Export review snapshot", ExportSnapshotAsync, projects);
         Item("Import reviews (preserve existing)", ImportSnapshotAsync, projects);
-        Item("Pause analysis", () => { Vm.Suspend(); return Task.CompletedTask; });
-        Item("Privacy", () => { Vm.Status = "Photos and AI stay on this device. No analytics or ads. Imports are private copies. Reviews autosave locally. No automatic project sync or mobile Google login is enabled."; return Task.CompletedTask; });
+        Item("Pause analysis", () => { Vm.Suspend(); return Task.CompletedTask; }, analysis);
+        Item("Privacy", () => { Vm.Status = "AI analysis runs on this device. Drive requests go to Google only when using Drive. No analytics or ads. Imports are private copies; reviews autosave locally. Google access tokens stay in memory."; return Task.CompletedTask; }, settings);
         menu.Open(this);
     }
     private void ShowWeights()
@@ -178,7 +329,7 @@ public partial class MobileView : UserControl
         if (settings is null) return;
         var snapshot = photos.Select(p => CopySource.From(p).ToPhoto()).ToArray();
         Task<CopyExportPlan> Plan(CopyConflictOptions options, IReadOnlyDictionary<string, CopyConflictOverride>? overrides = null) =>
-            Task.Run(() => CopyExportPlanner.PlanAsync("Photos", snapshot, settings.Options, options, overrides, archive: true));
+            Task.Run(() => CopyExportPlanner.PlanAsync("Photos", snapshot, settings.Options, options, overrides, remote: new OriginalPhotoSource(Vm.Drive), archive: true));
         var plan = await Plan(copyOptions ?? CopyExportPreferences.Load().Defaults);
         if (forcePreview || plan.RequiresReview)
         {
@@ -191,7 +342,7 @@ public partial class MobileView : UserControl
         using (file)
         {
             await using var output = await file.OpenWriteAsync();
-            var report = await OriginalZipExporter.ExportPlannedAsync(output, plan, new LocalPhotoSource(), (entry, _) => CopyConflictDialogs.AskAsync(this, entry));
+            var report = await OriginalZipExporter.ExportPlannedAsync(output, plan, new OriginalPhotoSource(Vm.Drive), (entry, _) => CopyConflictDialogs.AskAsync(this, entry));
             Vm.Status = report.Summary + " Manifest is inside the ZIP.";
         }
     }

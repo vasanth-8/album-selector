@@ -20,9 +20,19 @@ public class AndroidApplication(nint reference, JniHandleOwnership transfer) : A
     Exported = true, ConfigurationChanges = ConfigChanges.Orientation | ConfigChanges.ScreenSize | ConfigChanges.UiMode)]
 public class MainActivity : AvaloniaMainActivity
 {
+    private DriveAuthorization? driveAuthorization;
+    protected override void OnActivityResult(int requestCode, Result resultCode, Intent? data)
+    {
+        base.OnActivityResult(requestCode, resultCode, data);
+        driveAuthorization?.HandleResult(requestCode, resultCode, data);
+    }
     protected override void OnResume()
     {
         base.OnResume();
+        bool firstResume = driveAuthorization is null;
+        driveAuthorization ??= new DriveAuthorization(this);
+        MobileApp.Workspace.Drive.NativeAuthorization = driveAuthorization.AuthorizeAsync;
+        if (firstResume) _ = MobileApp.Workspace.RestoreDriveSessionAsync();
         MobileWorkspace.OpenModelAsset = name => global::Android.App.Application.Context.Assets!.Open("models/" + name);
         MobileApp.Workspace.Resume();
         MobileWorkspace.ProbeDevice = () =>

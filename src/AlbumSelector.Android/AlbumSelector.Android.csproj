@@ -14,6 +14,8 @@
     <RuntimeIdentifiers Condition="'$(RuntimeIdentifier)' == ''">android-arm64;android-x64</RuntimeIdentifiers>
   </PropertyGroup>
   <ItemGroup>
+    <PackageReference Include="Xamarin.GooglePlayServices.Auth" />
+    <PackageReference Include="Xamarin.AndroidX.Lifecycle.Process" />
     <ProjectReference Include="../AlbumSelector.Mobile/AlbumSelector.Mobile.csproj" AdditionalProperties="ExternalMobileModels=true" />
     <PackageReference Include="Avalonia.Android" />
     <AndroidAsset Include="../../models/*.onnx" Link="models/%(Filename)%(Extension)" />

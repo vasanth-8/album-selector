@@ -42,7 +42,7 @@ public sealed class BestShotService(string modelDirectory)
         (await AnalyseDetailedAsync(photos, new BestShotOptions(), progress, ct)).Groups;
 
     public async Task<BestShotAnalysis> AnalyseDetailedAsync(IReadOnlyList<Photo> photos, BestShotOptions options,
-        IProgress<ExportProgress>? progress = null, CancellationToken ct = default)
+        IProgress<ExportProgress>? progress = null, CancellationToken ct = default, IPhotoSource? remote = null)
     {
         options.Validate();
         using var contentModels = new ContentModels(modelDirectory, options);
@@ -55,8 +55,14 @@ public sealed class BestShotService(string modelDirectory)
             {
                 ct.ThrowIfCancellationRequested();
                 if (options.Mode != AnalysisMode.GeneralQuality) p.SimilarGroup = null;
+                string originalPath = p.Path; RemotePhotoStaging? staging = null;
                 try
                 {
+                    if (p.DriveId is not null)
+                    {
+                        if (remote is null) throw new NotSupportedException("Connect the Drive source before analysing remote photographs.");
+                        staging = await RemotePhotoStaging.CreateAsync(p, remote, ct); p.Path = staging.Path;
+                    }
                     using var bitmap = ImageService.Decode(p.Path, 640);
                     LocalPhotoSource.ReadMetadata(p);
                     using (var source = File.OpenRead(p.Path)) using (var codec = SKCodec.Create(source))
@@ -108,8 +114,9 @@ public sealed class BestShotService(string modelDirectory)
                     p.AnalysisJson = System.Text.Json.JsonSerializer.Serialize(new { version = 2, mode = options.Mode, content, quality, provider });
                     if (detectContent) grouping.Add(Describe(bitmap) with { Photo = p, Faces = faces, Content = content, SceneEmbedding = semantic!.Embedding, Subjects = subjectFeatures });
                 }
-                catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or OnnxRuntimeException)
+                catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or OnnxRuntimeException or HttpRequestException)
                 { p.Quality = null; p.AnalysisJson = ""; p.AnalysisReason = "Analysis unavailable: " + e.Message; failures.Add(p.Name + ": " + e.Message); }
+                finally { p.Path = originalPath; if (staging is not null) await staging.DisposeAsync(); }
                 progress?.Report(new(++count, photos.Count, p.Name));
                 await Task.Yield();
             }

@@ -206,8 +206,8 @@ public partial class MainWindow : Window
         await ViewModel.RunAsync("Analysing similar moments", async ct =>
         {
             var engine = new BestShotService(Path.Combine(AppContext.BaseDirectory, "models"));
-            var results = await Task.Run(() => engine.AnalyseDetailedAsync(ViewModel.All.Where(p => p.DriveId is null).ToArray(), options,
-                new Progress<ExportProgress>(p => ViewModel.Status = $"Analysing {p.Completed}/{p.Total}: {p.File}"), ct), ct);
+            var results = await Task.Run(() => engine.AnalyseDetailedAsync(ViewModel.All.ToArray(), options,
+                new Progress<ExportProgress>(p => ViewModel.Status = $"Analysing {p.Completed}/{p.Total}: {p.File}"), ct, ViewModel.Drive), ct);
             await ViewModel.PersistAnalysisAsync();
             ViewModel.Status = $"{results.Groups.Count} groups · {results.Standalone.Count} standalone assessments · {results.Failures.Count} unavailable. Selections preserved.";
             ViewModel.RefreshView();

@@ -63,6 +63,22 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
     private OAuthConfig? config;
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     public bool IsConnected => tokens is not null;
+    public Func<CancellationToken, Task<string>>? NativeAuthorization { get; set; }
+    public bool IsAuthorizing { get; private set; }
+    private DateTime nativeRetryAfter;
+    public async Task ConnectNativeAsync(CancellationToken ct)
+    {
+        if (NativeAuthorization is null) throw new InvalidOperationException("Google Drive sign-in is not configured for this platform.");
+        IsAuthorizing = true;
+        try
+        {
+            string accessToken = await NativeAuthorization(ct);
+            if (string.IsNullOrWhiteSpace(accessToken)) throw new InvalidOperationException("Google did not grant Drive access.");
+            tokens = new(accessToken, null, DateTime.UtcNow.AddMinutes(50)); nativeRetryAfter = default;
+        }
+        catch { nativeRetryAfter = DateTime.UtcNow.AddSeconds(30); throw; }
+        finally { IsAuthorizing = false; }
+    }
     private string? publicApiKey;
     public string? PublicApiKey { private get => publicApiKey; set => publicApiKey = ValidatePublicApiKey(value); }
     public static string? ValidatePublicApiKey(string? value)
@@ -239,6 +255,11 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         await refreshGate.WaitAsync(ct);
         try
         {
+            if (NativeAuthorization is not null && (tokens is null || tokens.ExpiresUtc <= DateTime.UtcNow))
+            {
+                if (nativeRetryAfter > DateTime.UtcNow) throw new InvalidOperationException("Drive sign-in is unavailable or was cancelled. Use Open Drive link to retry.");
+                await ConnectNativeAsync(ct); return;
+            }
             if (tokens is null) throw new InvalidOperationException("Connect Google Drive first.");
             if (tokens.ExpiresUtc > DateTime.UtcNow) return;
             if (tokens.RefreshToken is null || config is null) throw new InvalidOperationException("Please reconnect Google Drive.");
@@ -363,10 +384,19 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
 
     public async Task<Stream> OpenOriginalAsync(Photo photo, CancellationToken cancellationToken = default)
     {
-        var response = await GetAsync($"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(photo.DriveId!)}?alt=media&supportsAllDrives=true", cancellationToken,
-            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey, IsPublic(photo));
+        var response = await GetPhotoAsync(photo, $"https://www.googleapis.com/drive/v3/files/{Uri.EscapeDataString(photo.DriveId!)}?alt=media&supportsAllDrives=true", cancellationToken,
+            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey);
         // Response ownership follows the stream; disposing the wrapper releases the HTTP connection.
         return new ResponseStream(await response.Content.ReadAsStreamAsync(cancellationToken), response);
+    }
+
+    private async Task<HttpResponseMessage> GetPhotoAsync(Photo photo, string url, CancellationToken ct, string? resource = null)
+    {
+        if (IsPublic(photo)) await LoadPublicConfigurationAsync(ct);
+        bool publicAccess = IsPublic(photo) && (HasPublicApiKey || (NativeAuthorization is null && !IsConnected));
+        try { return await GetAsync(url, ct, resource, publicAccess); }
+        catch (HttpRequestException e) when (publicAccess && e.Data["DriveAuthenticationRequired"] is true && (NativeAuthorization is not null || IsConnected))
+        { return await GetAsync(url, ct, resource, false); }
     }
 
     public async Task<byte[]> PreviewAsync(Photo photo, ImageService images, CancellationToken ct)
@@ -452,14 +482,14 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
             if (photo.ThumbnailUrl is null) throw new IOException("Google Drive has no preview for this photograph.");
             var uri = new Uri(photo.ThumbnailUrl);
             if (uri.Scheme != "https" || !(uri.Host.EndsWith(".googleusercontent.com", StringComparison.OrdinalIgnoreCase) || uri.Host.EndsWith(".google.com", StringComparison.OrdinalIgnoreCase))) throw new IOException("Drive returned an unexpected thumbnail host.");
-            using var response = await GetAsync(photo.ThumbnailUrl, ct, publicAccess: IsPublic(photo));
+            using var response = await GetPhotoAsync(photo, photo.ThumbnailUrl, ct);
             return await response.Content.ReadAsByteArrayAsync(ct);
         }
         try { if (photo.ThumbnailUrl is not null) return await FetchAsync(); }
         catch (HttpRequestException e) when (e.StatusCode is HttpStatusCode.Forbidden or HttpStatusCode.NotFound) { }
         // Drive thumbnail URLs expire. Reopening a project must not depend on yesterday's URL.
-        using var metadata = await GetAsync("https://www.googleapis.com/drive/v3/files/" + Uri.EscapeDataString(photo.DriveId!) + "?supportsAllDrives=true&fields=thumbnailLink", ct,
-            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey, publicAccess: IsPublic(photo));
+        using var metadata = await GetPhotoAsync(photo, "https://www.googleapis.com/drive/v3/files/" + Uri.EscapeDataString(photo.DriveId!) + "?supportsAllDrives=true&fields=thumbnailLink", ct,
+            photo.ResourceKey is null ? null : photo.DriveId + "/" + photo.ResourceKey);
         using var document = JsonDocument.Parse(await metadata.Content.ReadAsStringAsync(ct));
         photo.ThumbnailUrl = document.RootElement.TryGetProperty("thumbnailLink", out var thumbnail) ? thumbnail.GetString() : null;
         return await FetchAsync();

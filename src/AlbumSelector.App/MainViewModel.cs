@@ -19,12 +19,6 @@ public sealed class PhotoRow(IEnumerable<Photo> photos, int columnCount = 4) : O
     private int columns = columnCount;
     public int Columns { get => columns; set => SetProperty(ref columns, value); }
 }
-public sealed record ReviewSnapshot(Photo Photo, bool Selected, bool Favourite, bool Rejected, int Rating, string Category, string Tags, string Colour, long Order, bool BestShotOverride)
-{
-    public static ReviewSnapshot Capture(Photo p) => new(p, p.IsSelected, p.IsFavourite, p.IsRejected, p.Rating, p.Category, p.Tags, p.Colour, p.SelectionOrder, p.BestShotOverride);
-    public void Apply() { Photo.IsSelected = Selected; Photo.IsFavourite = Favourite; Photo.IsRejected = Rejected; Photo.Rating = Rating; Photo.Category = Category; Photo.Tags = Tags; Photo.Colour = Colour; Photo.SelectionOrder = Order; Photo.BestShotOverride = BestShotOverride; }
-}
-
 public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 {
     private ProjectStore? store;
@@ -400,12 +394,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
     public void RefreshView()
     {
-        duplicateIds = all.Where(p => p.DuplicateGroup is not null).GroupBy(p => p.DuplicateGroup)
-            .Where(g => g.Count() > 1).SelectMany(g => g.Select(p => p.Id)).ToHashSet(StringComparer.Ordinal);
-        bestChoiceIds = all.Where(p => p.SimilarGroup is not null && p.Quality is not null)
-            .GroupBy(p => p.SimilarGroup).Where(g => g.Count() > 1)
-            .Select(g => g.OrderByDescending(p => p.BestShotOverride).ThenByDescending(p => p.Quality)
-                .ThenBy(p => p.Name, NaturalComparer.Instance).First().Id).ToHashSet(StringComparer.Ordinal);
+        var markers = ThumbnailStatus.Calculate(all); duplicateIds = markers.Duplicates; bestChoiceIds = markers.BestChoices;
         IEnumerable<Photo> query = all;
         if (CurrentFolder is { } folder) query = query.Where(p => p.SourceId == folder.SourceId && (folder.RelativePath.Length == 0 || p.Folder == folder.RelativePath || p.Folder.StartsWith(folder.RelativePath + "/", StringComparison.Ordinal)));
         if (CurrentCategory is not null) query = query.Where(p => p.Category == CurrentCategory);
@@ -532,7 +521,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [RelayCommand]
     private async Task FindDuplicatesAsync() => await RunAsync("Finding exact duplicates", async ct =>
     {
-        var groups = await Task.Run(() => new DuplicateFinder().FindAsync(all, new Progress<ExportProgress>(p => Status = $"Hashing {p.Completed}/{p.Total}: {p.File}"), ct), ct);
+        var groups = await Task.Run(() => new DuplicateFinder().FindAsync(all, new Progress<ExportProgress>(p => Status = $"Hashing {p.Completed}/{p.Total}: {p.File}"), ct, Drive), ct);
         foreach (var p in all) dirty.Add(p); await FlushAsync();
         RefreshView();
         Status = $"{groups.Count:N0} exact duplicate groups. Duplicate thumbnails are marked. No files changed.";

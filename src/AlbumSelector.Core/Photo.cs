@@ -28,6 +28,7 @@ public sealed partial class Photo : ObservableObject
     public double? Quality { get; set; }
     public string AnalysisReason { get; set; } = "";
     public string AnalysisJson { get; set; } = "";
+    public void NotifyAnalysisChanged() { OnPropertyChanged(nameof(Quality)); OnPropertyChanged(nameof(AnalysisReason)); OnPropertyChanged(nameof(SimilarGroup)); OnPropertyChanged(nameof(DuplicateGroup)); OnPropertyChanged(nameof(Summary)); }
     [ObservableProperty] private bool bestShotOverride;
     [ObservableProperty] private bool isSelected;
     [ObservableProperty] private bool isFavourite;

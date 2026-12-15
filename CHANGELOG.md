@@ -1,5 +1,13 @@
 # Changelog
 
+## 0.4.12 — mobile Drive and shared review fixes
+
+- Add Android native Google authorization and Open Drive link with public-access fallback, loading status, saved-project reconnect, duplicate-import repair and refresh without repasting links. Android OAuth package/certificate registration and live account validation remain required.
+- Use shared cursor-centred zoom/pan and draggable/wheel-scroll filmstrips in desktop and mobile previews; include Keep in mobile large preview, thumbnail placeholders, original-derived Drive previews, dimensions and bounded neighbour preloading.
+- Support Drive original-byte ZIP exports, duplicate hashing and content/quality analysis through the same services as local images, with bounded temporary staging.
+- Add mobile bulk selection, undo/redo, full review metadata, filters/sorts, new/open/recent/backup projects and folder import retaining export categories. Stable gallery updates avoid rebuilding rows when Keep changes.
+- Regression suite: 249 passed, zero failed/skipped. Mocked Google tests do not establish live authentication. See docs/PLATFORM_FIX_STATUS.md for remaining platform differences.
+
 ## 0.4.7 — saved Drive projects and previews
 
 - Restore Drive sessions on project open, reconnect when required, and make Refresh handle Drive sources.
