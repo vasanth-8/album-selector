@@ -185,7 +185,7 @@ public static class CopyConflictDialogs
             cancel.Click += (_, _) => done(null);
         });
     }
-    private static Task<T> ShowAsync<T>(Control anchor, Control view, Action<Action<T>> bind)
+    public static Task<T> ShowAsync<T>(Control anchor, Control view, Action<Action<T>> bind, string title = "Export conflict resolution")
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var top = TopLevel.GetTopLevel(anchor)!;
@@ -193,7 +193,7 @@ public static class CopyConflictDialogs
         {
             var dialog = new Window
             {
-                Title = "Export conflict resolution",
+                Title = title,
                 Width = 760,
                 Height = 760,
                 MinWidth = 420,

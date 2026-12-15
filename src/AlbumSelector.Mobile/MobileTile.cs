@@ -3,6 +3,9 @@ using AlbumSelector.Services;
 using Avalonia.Controls;
 using Avalonia.Media;
 using Avalonia.Media.Imaging;
+using Avalonia;
+using Avalonia.Layout;
+using Avalonia.VisualTree;
 
 namespace AlbumSelector.Mobile;
 
@@ -13,12 +16,22 @@ public sealed class MobileTile : UserControl
     private CancellationTokenSource? request;
     private Bitmap? bitmap;
     private bool attached;
+    private MobileWorkspace? owner;
+    private readonly Border frame = new() { BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent };
+    private readonly TextBlock best = new() { Name = "BestChoiceBadge", Text = "★ Best", FontSize = 10, Foreground = Brushes.White, Background = Brushes.DarkGreen, VerticalAlignment = VerticalAlignment.Bottom, HorizontalAlignment = HorizontalAlignment.Left, IsVisible = false };
+    private readonly TextBlock duplicate = new() { Name = "DuplicateBadge", Text = "Duplicate", FontSize = 10, Foreground = Brushes.White, Background = Brushes.SaddleBrown, VerticalAlignment = VerticalAlignment.Top, HorizontalAlignment = HorizontalAlignment.Left, IsVisible = false };
     public MobileTile()
     {
-        Content = image;
-        AttachedToVisualTree += (_, _) => { attached = true; Load(); };
-        DetachedFromVisualTree += (_, _) => { attached = false; Clear(); };
-        DataContextChanged += (_, _) => { if (attached) Load(); };
+        var overlay = new Grid(); overlay.Children.Add(image); overlay.Children.Add(best); overlay.Children.Add(duplicate); frame.Child = overlay; Content = frame;
+        AttachedToVisualTree += (_, _) => { attached = true; owner = this.FindAncestorOfType<MobileView>()?.DataContext as MobileWorkspace; if (owner is not null) owner.ThumbnailMarkersChanged += UpdateMarkers; UpdateMarkers(); Load(); };
+        DetachedFromVisualTree += (_, _) => { attached = false; if (owner is not null) owner.ThumbnailMarkersChanged -= UpdateMarkers; owner = null; Clear(); };
+        DataContextChanged += (_, _) => { if (attached) { UpdateMarkers(); Load(); } };
+    }
+    private void UpdateMarkers()
+    {
+        best.IsVisible = DataContext is Photo p && owner?.IsBestChoice(p) == true;
+        duplicate.IsVisible = DataContext is Photo q && owner?.IsDuplicate(q) == true;
+        frame.BorderBrush = best.IsVisible ? Brushes.SeaGreen : duplicate.IsVisible ? Brushes.Peru : Brushes.Transparent;
     }
     private void Clear()
     {

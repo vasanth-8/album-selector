@@ -42,7 +42,7 @@ public sealed partial class Photo : ObservableObject
 }
 
 public sealed record PhotoSource(string Id, string Name, string Location, string Kind = "local");
-public enum CategoryMode { Hierarchy, FirstLevel, FirstTwoLevels, Depth, Flat, Manual, JoinedFolders, CaptureDate, Rating, Colour, Source }
+public enum CategoryMode { Hierarchy, FirstLevel, FirstTwoLevels, Depth, Flat, Manual, JoinedFolders, CaptureDate, Rating, Colour, Source, ParentFolder }
 public sealed record CategoryOptions(CategoryMode Mode = CategoryMode.Hierarchy, int Depth = 2, string Separator = " - ");
 public sealed record ExportProgress(int Completed, int Total, string File);
 public sealed record ExportEntry(string PhotoId, string Destination, string Status, string? Error = null);

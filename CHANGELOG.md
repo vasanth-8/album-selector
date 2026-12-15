@@ -75,3 +75,10 @@ Content-aware Best Shot grouping and quality scoring for human, animal, object a
 - Support wheel, scrollbar and drag navigation in the virtualized filmstrip without loading updates resetting its scroll position.
 - Lazily preload adjacent Drive images with a three-entry cache, two concurrent downloads and cancellation/cleanup on navigation and close.
 - Add actual headless pointer-event tests, cache eviction/reuse tests and adjacent-download tests. Full suite: 238 passed; final viewer follow-up: 8 passed.
+
+## 0.4.11 — shared export categorisation
+
+- Replace the raw category enum dropdown with four common choices and an optional Other grouping selector. Hide redundant Flat/FirstTwoLevels choices while preserving existing serialized enum values and presets.
+- Add immediate parent-folder mapping and in-app descriptions/examples for every grouping rule and export format.
+- Use the shared grouping control in mobile list and original ZIP export flows, including simple-list and optional metadata behaviour.
+- Add inline mobile recommendation/duplicate markers and local duplicate scanning. Document remaining Drive and preview platform gaps explicitly.

@@ -16,25 +16,25 @@ public sealed class ExportWindow : Window
     {
         Title = "Export your selection"; Width = 680; Height = 650; MinWidth = 540; MinHeight = 500; WindowStartupLocation = WindowStartupLocation.CenterOwner;
         var photos = vm.All.Where(p => p.IsSelected).OrderBy(p => p.SelectionOrder).ToArray();
-        var mode = new ComboBox { ItemsSource = Enum.GetValues<CategoryMode>(), SelectedItem = CategoryMode.Hierarchy, HorizontalAlignment = HorizontalAlignment.Stretch };
-        var originalMode = new ComboBox { ItemsSource = Enum.GetValues<CategoryMode>(), SelectedItem = CategoryMode.Hierarchy, HorizontalAlignment = HorizontalAlignment.Stretch };
+        var mode = new ExportCategoryPicker { Name = "FilenameCategoryPicker" };
+        var originalMode = new ExportCategoryPicker { Name = "OriginalCategoryPicker" };
         var groupList = new CheckBox { Name = "GroupFilenameList", Content = "Group filename list by category", IsChecked = false };
         var categoryFolders = new CheckBox { Name = "OrganiseExportFolders", Content = "Organise copied photographs into category folders", IsChecked = false };
         var detailed = new CheckBox { Name = "IncludeExportMetadata", Content = "Include detailed metadata (source, path, size, rating and tags)", IsChecked = false };
         mode.IsEnabled = originalMode.IsEnabled = false;
-        var depth = new NumericUpDown { Value = 2, Minimum = 1, Maximum = 32 };
         var format = new ComboBox { ItemsSource = new[] { "CSV", "TXT", "XLSX", "JSON", "PDF" }, SelectedIndex = 0 };
+        var formatHelp = new TextBlock { Text = ExportTypeHelp.Describe("csv"), TextWrapping = TextWrapping.Wrap, FontSize = 12 };
+        format.SelectionChanged += (_, _) => formatHelp.Text = ExportTypeHelp.Describe(format.SelectedItem?.ToString() ?? "csv");
         var conflicts = new CopyConflictSettings();
         var previewCopy = new Button { Content = "Review all destination filenames before copying" };
         var preview = new TextBlock { TextWrapping = TextWrapping.Wrap, FontSize = 12 };
-        CategoryOptions Options(ComboBox box) => new((ReferenceEquals(box, originalMode) ? categoryFolders.IsChecked : groupList.IsChecked) == true
-            ? (CategoryMode)(box.SelectedItem ?? CategoryMode.Hierarchy) : CategoryMode.Flat, (int)(depth.Value ?? 2));
+        CategoryOptions Options(ExportCategoryPicker box) => (ReferenceEquals(box, originalMode) ? categoryFolders.IsChecked : groupList.IsChecked) == true ? box.Options : new(CategoryMode.Flat);
         void Update()
         {
             var options = Options(originalMode);
             preview.Text = string.Join('\n', photos.GroupBy(p => CategoryMapper.Map(p, options)).Take(14).Select(g => $"{(g.Key.Length == 0 ? "(destination root)" : g.Key)}   ·   {g.Count()} photos   ·   {g.Sum(p => p.Size) / 1048576d:0.0} MB"));
         }
-        originalMode.SelectionChanged += (_, _) => Update(); depth.ValueChanged += (_, _) => Update(); Update();
+        originalMode.OptionsChanged += Update; Update();
         categoryFolders.IsCheckedChanged += (_, _) => { originalMode.IsEnabled = categoryFolders.IsChecked == true; Update(); };
         groupList.IsCheckedChanged += (_, _) => mode.IsEnabled = groupList.IsChecked == true;
         var list = new Button { Content = "Export filename list", Classes = { "accent" } };
@@ -113,9 +113,11 @@ public sealed class ExportWindow : Window
                 Children =
         { new TextBlock { Text = "Ready for the next chapter.", FontSize = 25 }, new TextBlock { Text = $"{photos.Length:N0} selected photographs · {photos.Sum(p => p.Size) / 1048576d:N1} MB", Opacity = .65 },
           groupList, mode, detailed, categoryFolders, originalMode,
-          new TextBlock { Text = "Folder depth for Depth mode" }, depth, new TextBlock { Text = "Destination category preview", FontSize = 11 }, preview,
+          new TextBlock { Text = "Destination preview (grouping off means no category folders)", FontSize = 11 }, preview,
           new Expander { Header = "Copy conflict settings and presets", Content = conflicts }, previewCopy,
-          new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { format, list } }, originals, contact, progress, cancel }
+          new StackPanel { Orientation = Orientation.Horizontal, Spacing = 10, Children = { format, list } }, formatHelp,
+          new TextBlock { Text = ExportTypeHelp.Describe("originals"), TextWrapping = TextWrapping.Wrap, FontSize = 12 }, originals,
+          new TextBlock { Text = ExportTypeHelp.Describe("contact"), TextWrapping = TextWrapping.Wrap, FontSize = 12 }, contact, progress, cancel }
             }
         };
     }

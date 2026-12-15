@@ -126,14 +126,22 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     }
     partial void OnSearchChanged(string value) => Refresh();
     partial void OnSectionChanged(string value) => Refresh();
+    private HashSet<string> bestChoices = new(StringComparer.Ordinal), duplicates = new(StringComparer.Ordinal);
+    public event Action? ThumbnailMarkersChanged;
+    public bool IsBestChoice(Photo photo) => bestChoices.Contains(photo.Id);
+    public bool IsDuplicate(Photo photo) => duplicates.Contains(photo.Id);
     public void Refresh()
     {
+        bestChoices = Photos.Where(p => p.SimilarGroup is not null && p.Quality is not null).GroupBy(p => p.SimilarGroup).Where(g => g.Count() > 1)
+            .Select(g => g.OrderByDescending(p => p.BestShotOverride).ThenByDescending(p => p.Quality).ThenBy(p => p.Name, NaturalComparer.Instance).First().Id).ToHashSet(StringComparer.Ordinal);
+        duplicates = Photos.Where(p => p.DuplicateGroup is not null).GroupBy(p => p.DuplicateGroup).Where(g => g.Count() > 1).SelectMany(g => g.Select(p => p.Id)).ToHashSet(StringComparer.Ordinal);
         var query = Photos.Where(p => p.Name.Contains(Search, StringComparison.OrdinalIgnoreCase)
             || p.Category.Contains(Search, StringComparison.OrdinalIgnoreCase));
         if (Section == "Selected") query = query.Where(p => p.IsSelected);
         if (Section == "Best Shots") query = query.OrderByDescending(p => p.BestShotOverride).ThenByDescending(p => p.Quality);
         Visible.Clear(); foreach (var p in query) Visible.Add(p);
         OnPropertyChanged(nameof(Counts));
+        ThumbnailMarkersChanged?.Invoke();
     }
     partial void OnCurrentChanged(Photo? value) { OnPropertyChanged(nameof(HasCurrent)); _ = LoadPreviewAsync(value); }
     private async Task LoadPreviewAsync(Photo? value)
@@ -173,6 +181,19 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         }
         finally { previewGate.Release(); }
     }
+    public async Task FindDuplicatesAsync()
+    {
+        if (Busy) return;
+        Busy = true; analysis = new();
+        try
+        {
+            var groups = await Task.Run(() => new DuplicateFinder().FindAsync(Photos.ToArray(), new Progress<ExportProgress>(p => Status = $"Checking duplicates: {p.Completed}/{p.Total}"), analysis.Token));
+            await SaveAsync(); Refresh(); Status = $"{groups.Count} duplicate groups marked on thumbnails. Originals are unchanged.";
+        }
+        catch (OperationCanceledException) { Status = "Duplicate scan cancelled."; }
+        finally { Busy = false; analysis.Dispose(); analysis = null; }
+    }
+
     public async Task AnalyseAsync()
     {
         if (Busy) return;
@@ -204,7 +225,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
             Recommendations.Clear();
             foreach (var group in result.Groups) Recommendations.Add($"{group.Recommendation.Name}: {group.Reason}");
             Status = $"{result.Groups.Count} similar groups · {result.Standalone.Count} unique photographs preserved · {result.Failures.Count} unavailable";
-            Section = "Best Shots"; Refresh();
+            Refresh();
         }
         catch (OperationCanceledException) { Status = "Analysis paused. Completed photo scores are retained."; }
         finally

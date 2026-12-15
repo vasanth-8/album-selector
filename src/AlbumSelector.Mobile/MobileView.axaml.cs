@@ -74,7 +74,9 @@ public partial class MobileView : UserControl
     {
         if (Vm.Current is not { } p) return;
         p.BestShotOverride = !p.BestShotOverride;
-        Vm.Status = p.BestShotOverride ? "Manual recommendation set. Re-run analysis to refresh group recommendations." : "Manual recommendation cleared.";
+        if (p.BestShotOverride && p.SimilarGroup is not null)
+            foreach (var other in Vm.Photos.Where(other => other != p && other.SimilarGroup == p.SimilarGroup)) other.BestShotOverride = false;
+        Vm.Refresh(); Vm.Status = p.BestShotOverride ? "Manual recommendation marked on the thumbnail." : "Manual recommendation cleared.";
     }
     private void KeepClick(object? sender, RoutedEventArgs e) { if (Vm.Current is { } p) p.IsSelected = !p.IsSelected; }
     private void MoreClick(object? sender, RoutedEventArgs e)
@@ -88,7 +90,7 @@ public partial class MobileView : UserControl
         var analysis = Group("Analysis mode");
         foreach (var mode in Enum.GetValues<AnalysisMode>()) Item("Analysis: " + mode, () => { Vm.Mode = mode; Vm.SavePreferences(); Vm.Status = "Analysis mode: " + mode; return Task.CompletedTask; }, analysis);
         Item("Configure quality weights", () => { ShowWeights(); return Task.CompletedTask; });
-        Item("Recommendations", () => { Vm.Status = string.Join("\n", Vm.Recommendations.Take(3)); return Task.CompletedTask; });
+        Item("Find duplicates", Vm.FindDuplicatesAsync);
         var performance = Group("Performance");
         foreach (var preset in Enum.GetValues<ResourcePreset>()) Item("Performance: " + preset, () => { Vm.Policy = Vm.Policy with { Preset = preset }; Vm.SavePreferences(); return Task.CompletedTask; }, performance);
         Item("Toggle analysis only while charging", () => { Vm.Policy = Vm.Policy with { ChargingOnly = !Vm.Policy.ChargingOnly }; Vm.SavePreferences(); Vm.Status = "Analysis only while charging: " + Vm.Policy.ChargingOnly; return Task.CompletedTask; }, performance);
@@ -125,10 +127,12 @@ public partial class MobileView : UserControl
     }
     private async Task ExportAsync(string format)
     {
+        var settings = await ChooseExportSettingsAsync(format);
+        if (settings is null) return;
         string temp = Path.Combine(AppPaths.PhysicalDirectory(AppPaths.Cache), Guid.NewGuid().ToString("N") + "." + format);
         try
         {
-            await new ExportService().FilenameListAsync(temp, Vm.Photos.Where(p => p.IsSelected).ToArray(), new(CategoryMode.Manual));
+            await new ExportService().FilenameListAsync(temp, Vm.Photos.Where(p => p.IsSelected).ToArray(), settings.Options, includeMetadata: settings.Details.IsChecked == true);
             string mime = format switch { "csv" => "text/csv", "txt" => "text/plain", "json" => "application/json", "pdf" => "application/pdf", _ => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" };
             var file = await TopLevel.GetTopLevel(this)!.StorageProvider.SaveFilePickerAsync(new()
             {
@@ -154,13 +158,27 @@ public partial class MobileView : UserControl
         Vm.Status = "Metadata snapshot exported without paths, credentials, originals or face data.";
     }
     private Task ExportOriginalsAsync() => ExportOriginalsAsync(false);
+    private Task<ExportGroupingControl?> ChooseExportSettingsAsync(string format)
+    {
+        var settings = new ExportGroupingControl(format);
+        var continueButton = new Button { Content = "Continue", MinHeight = 48 };
+        var cancelButton = new Button { Content = "Cancel", MinHeight = 48 };
+        settings.Children.Add(continueButton); settings.Children.Add(cancelButton);
+        return CopyConflictDialogs.ShowAsync<ExportGroupingControl?>(this, settings, done =>
+        {
+            continueButton.Click += (_, _) => done(settings);
+            cancelButton.Click += (_, _) => done(null);
+        }, "Export options");
+    }
     private async Task ExportOriginalsAsync(bool forcePreview)
     {
         var photos = Vm.Photos.Where(p => p.IsSelected).ToArray();
         if (photos.Length == 0) { Vm.Status = "Keep at least one photograph before exporting originals."; return; }
+        var settings = await ChooseExportSettingsAsync("zip");
+        if (settings is null) return;
         var snapshot = photos.Select(p => CopySource.From(p).ToPhoto()).ToArray();
         Task<CopyExportPlan> Plan(CopyConflictOptions options, IReadOnlyDictionary<string, CopyConflictOverride>? overrides = null) =>
-            Task.Run(() => CopyExportPlanner.PlanAsync("Photos", snapshot, new(CategoryMode.Manual), options, overrides, archive: true));
+            Task.Run(() => CopyExportPlanner.PlanAsync("Photos", snapshot, settings.Options, options, overrides, archive: true));
         var plan = await Plan(copyOptions ?? CopyExportPreferences.Load().Defaults);
         if (forcePreview || plan.RequiresReview)
         {
