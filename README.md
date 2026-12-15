@@ -6,11 +6,11 @@ Album Selector is a local-first application for reviewing photographs, choosing 
 
 Built with **C#, .NET 10, Avalonia UI, SQLite, SkiaSharp, and local ONNX inference**. Original photographs are never edited or deleted.
 
-**Status: development build 0.4.6.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
+**Status: development build 0.4.11.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
 
 ## Mobile and downloads
 
-No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.6/` folder; generated assets are excluded from Git.
+No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.11/` folder; generated assets are excluded from Git.
 
 | Platform | Availability |
 |---|---|
@@ -18,7 +18,7 @@ No public GitHub repository or Releases URL has been configured. Only actually g
 | Windows ARM64 | Cross-built unsigned setup/portable packages; native ARM64 validation pending |
 | macOS Apple Silicon / Intel | Native DMG scripts and CI; native validation pending |
 | Linux x64 / ARM64 | tar/DEB scripts and optional AppImage/RPM tools; native validation pending |
-| Android ARM64 | Development-key APK for Android 12+ in release/v0.4.0; 0.4.6 is a desktop patch |
+| Android ARM64 | Development-key APK for Android 12+ in release/v0.4.0; 0.4.11 is a desktop patch |
 | Android universal | ARM64 + x64 development APK in release/v0.4.0; emulator evidence recorded separately |
 | Android AAB | Unsigned store-input artifact; not directly installable |
 | iPhone / iPad | Mac/Xcode, complete native adapters and Apple signing required; no installable IPA |
@@ -178,4 +178,7 @@ Desktop 0.4.2 fixes Keep flicker and adds a readable large-preview toolbar, sync
 
 Desktop 0.4.3 adds an individual blue Viewing marker and keeps the current photo in view. Settings is labelled plainly, shows the app version, and keeps technical details collapsed. See [current-photo verification](docs/CURRENT_PHOTO_VERIFICATION.md).
 
-Desktop 0.4.6 consolidates sidebar navigation, folders and categories under one scrollbar while keeping Settings and Help fixed. Folder items remain virtualized.
+Desktop 0.4.11 consolidates sidebar navigation, folders and categories under one scrollbar while keeping Settings and Help fixed. Folder items remain virtualized.
+
+
+The 0.4.11 patch supplies Windows x64 and a development-signed universal Android APK. Shared export controls and native Android export/restart/CPU analysis were verified. It does not establish full platform parity; see [platform fix status](docs/PLATFORM_FIX_STATUS.md) and [verification](docs/EXPORT_PARITY_VERIFICATION.md).

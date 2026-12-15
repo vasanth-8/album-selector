@@ -10,6 +10,14 @@ namespace AlbumSelector.Tests;
 
 public sealed class ExportCategoryTests
 {
+    [Fact]
+    public void MobileStorageIdentityIsNeverPresentedAsAnOriginalFolder()
+    {
+        var photo = new Photo { SourceId = "mobile-imports", RelativePath = "abcdef123456/photo.jpg", Category = "Candid" };
+        Assert.Equal("", CategoryMapper.Map(photo, new(CategoryMode.ParentFolder)));
+        Assert.Equal("", CategoryMapper.Map(photo, new(CategoryMode.Hierarchy)));
+        Assert.Equal("Candid", CategoryMapper.Map(photo, new(CategoryMode.Manual)));
+    }
     [Theory]
     [InlineData("Wedding/Reception/Candid/photo.jpg", "Candid", "Wedding")]
     [InlineData("Wedding/photo.jpg", "Wedding", "Wedding")]

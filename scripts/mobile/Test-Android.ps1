@@ -23,6 +23,7 @@ function Tap-Text([string]$Text, [switch]$File) {
         Tap-Text 'Show roots'; Tap-Text 'Downloads'; $ui = Read-Ui
         $node = $ui.SelectNodes('//node') | Where-Object { $_.'content-desc' -like "$Text*" } | Select-Object -First 1
     }
+    if (!$node) { $node = $ui.SelectNodes('//node') | Where-Object { $_.text -eq $Text -or $_.'content-desc' -like "$Text*" } | Select-Object -Last 1 }
     if (!$node) { throw "Android UI control missing: $Text" }
     if ($node.bounds -notmatch '^\[(\d+),(\d+)\]\[(\d+),(\d+)\]$') { throw 'Invalid UI bounds.' }
     $x = [int](([int]$Matches[1] + [int]$Matches[3]) / 2); $y = [int](([int]$Matches[2] + [int]$Matches[4]) / 2)

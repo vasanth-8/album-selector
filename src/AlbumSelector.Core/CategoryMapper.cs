@@ -4,7 +4,8 @@ public static class CategoryMapper
 {
     public static string Map(Photo photo, CategoryOptions options)
     {
-        var folders = photo.Folder.Split('/', StringSplitOptions.RemoveEmptyEntries);
+        // Mobile picker imports use a storage-identity prefix, not an original folder name.
+        var folders = photo.SourceId == "mobile-imports" ? [] : photo.Folder.Split('/', StringSplitOptions.RemoveEmptyEntries);
         var category = options.Mode switch
         {
             CategoryMode.Hierarchy => string.Join('/', folders),
