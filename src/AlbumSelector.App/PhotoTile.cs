@@ -108,7 +108,11 @@ public sealed class PhotoTile : UserControl
         bool duplicated = DataContext is Photo candidate && owner?.IsDuplicate(candidate) == true;
         duplicate.IsVisible = duplicated;
         bestFrame.BorderBrush = recommended ? new SolidColorBrush(Color.Parse("#51BB87")) : duplicated ? new SolidColorBrush(Color.Parse("#DC854C")) : Brushes.Transparent;
-        if (DataContext is Photo p) ToolTip.SetTip(bestChoice, (p.BestShotOverride ? "Your preferred photograph" : "Highest-ranked photograph in this similar-photo group") + $" · {p.Quality:0.#}/100\n" + p.AnalysisReason);
+        if (DataContext is Photo p)
+        {
+            ToolTip.SetTip(this, $"{p.SourceName} / {p.RelativePath}\nSpace to select · Double-click to preview");
+            ToolTip.SetTip(bestChoice, (p.BestShotOverride ? "Your preferred photograph" : "Highest-ranked photograph in this similar-photo group") + $" · {p.Quality:0.#}/100\n" + p.AnalysisReason);
+        }
     }
     private void OwnerChanged(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName == nameof(MainViewModel.Current)) UpdateCurrent(); }
     private void UpdateCurrent()

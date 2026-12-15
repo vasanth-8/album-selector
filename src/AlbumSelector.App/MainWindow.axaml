@@ -48,6 +48,7 @@
                   <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                 </ControlTemplate>
               </ListBox.Template>
+              <ListBox.ItemTemplate><DataTemplate x:DataType="local:FolderItem"><TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding RelativePath}" /></DataTemplate></ListBox.ItemTemplate>
             </ListBox>
             <TextBlock Text="CATEGORIES" Classes="label" Margin="14,16,0,4" />
             <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding CurrentCategory}" HorizontalAlignment="Stretch" PlaceholderText="Filter by category" />
@@ -65,7 +66,7 @@
       <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto">
         <StackPanel Margin="24,22,24,14" Spacing="5">
           <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding ViewTitle}" FontSize="27" FontWeight="SemiBold" /><Button Grid.Column="1" Content="Refresh" Click="RefreshSources" ToolTip.Tip="Refresh local and Drive sources · F5" /></Grid>
-          <TextBlock Text="The photographs worth keeping, all in one place." Classes="muted" FontSize="12" />
+          <TextBlock Text="{Binding ViewScope}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
         <Grid Grid.Row="1" Margin="24,0,24,12" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
           <TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="Search filenames, folders, categories or tags" />

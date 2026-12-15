@@ -1,5 +1,12 @@
 # Changelog
 
+## 0.4.13 — preserve folder filtering during refresh
+
+- Preserve sidebar folder objects and the active folder filter when rescanning sources, instead of clearing the list and showing the whole library.
+- Show the selected source/full folder path above the gallery, including its subfolder scope. Thumbnail tooltips show each photograph's source-relative path.
+- Add actual pointer-click tests for nested folders, repeated leaf names, multiple sources and trailing spaces, plus a refresh regression that failed before the fix.
+- Full regression suite: 251 passed, zero failed/skipped.
+
 ## 0.4.12 — mobile Drive and shared review fixes
 
 - Add Android native Google authorization and Open Drive link with public-access fallback, loading status, saved-project reconnect, duplicate-import repair and refresh without repasting links. Android OAuth package/certificate registration and live account validation remain required.

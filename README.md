@@ -6,11 +6,11 @@ Album Selector is a local-first application for reviewing photographs, choosing 
 
 Built with **C#, .NET 10, Avalonia UI, SQLite, SkiaSharp, and local ONNX inference**. Original photographs are never edited or deleted.
 
-**Status: development build 0.4.12.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform fix status](docs/PLATFORM_FIX_STATUS.md), [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
+**Status: development build 0.4.13.** The complete production specification remains in progress. Android packages are built locally; iOS requires Mac/Xcode and native validation. See [platform fix status](docs/PLATFORM_FIX_STATUS.md), [platform compatibility](docs/PLATFORM_COMPATIBILITY.md), [implementation status](IMPLEMENTATION_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md).
 
 ## Mobile and downloads
 
-No public GitHub repository or Releases URL has been configured. Only actually generated packages appear in the local `release/v0.4.12/` folder; generated assets are excluded from Git.
+No public GitHub repository or Releases URL has been configured. The Windows folder-selection patch is in `release/v0.4.13/`; the current Android package remains in `release/v0.4.12/`. Generated assets are excluded from Git.
 
 | Platform | Availability |
 |---|---|

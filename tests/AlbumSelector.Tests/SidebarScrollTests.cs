@@ -1,4 +1,6 @@
 using AlbumSelector.App;
+using AlbumSelector.Core;
+using AlbumSelector.Services;
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
@@ -12,6 +14,65 @@ namespace AlbumSelector.Tests;
 
 public sealed class SidebarScrollTests
 {
+    [AvaloniaFact]
+    public async Task ClickingNestedFoldersFiltersByFullPathAndSourceAfterScrolling()
+    {
+        using var directory = new TestFolder(); var fixture = directory.Image();
+        string project = directory.File("nested.albumproject");
+        await using (var store = new ProjectStore(project))
+        {
+            await store.InitialiseAsync();
+            foreach (string source in new[] { "one", "two" })
+            {
+                await store.AddSourceAsync(new(source, source, directory.Path));
+                foreach (string path in new[] { "ENGAGEMENT & RECEPTION /RECEPTION CANDID /a.jpg", "ENGAGEMENT & RECEPTION /TRADITIONAL PHOTOS 1/b.jpg", "WEDDING /CANDID PHOTOS /c.jpg", "WEDDING /TRADITIONAL PHOTOS 1/d.jpg", "WEDDING EXTRA/e.jpg" })
+                {
+                    var photo = new Photo { Id = source + path, SourceId = source, Path = fixture.Path, RelativePath = path, Size = fixture.Size, ModifiedUtc = fixture.ModifiedUtc };
+                    await store.UpsertPhotosAsync([photo]);
+                }
+            }
+        }
+        var window = new MainWindow { Width = 1040, Height = 640 }; await window.ViewModel.OpenProjectAsync(project);
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var list = window.FindControl<ListBox>("SourceFolders")!;
+            foreach (var folder in window.ViewModel.Folders.Where(f => f.RelativePath.Length > 0).ToArray())
+            {
+                list.ScrollIntoView(folder); window.UpdateLayout();
+                await Task.Delay(30, TestContext.Current.CancellationToken); window.UpdateLayout();
+                var item = list.GetVisualDescendants().OfType<ListBoxItem>().Single(i => ReferenceEquals(i.DataContext, folder));
+                item.BringIntoView(); window.UpdateLayout();
+                var point = item.TranslatePoint(new Point(60, item.Bounds.Height / 2), window)!.Value;
+                window.MouseDown(point, MouseButton.Left); window.MouseUp(point, MouseButton.Left);
+                await Task.Delay(40, TestContext.Current.CancellationToken);
+                Assert.Equal(folder, window.ViewModel.CurrentFolder);
+                Assert.Contains(folder.RelativePath, window.ViewModel.ViewScope);
+                Assert.NotEmpty(window.ViewModel.Visible);
+                Assert.All(window.ViewModel.Visible, p => { Assert.Equal(folder.SourceId, p.SourceId); Assert.True(p.Folder == folder.RelativePath || p.Folder.StartsWith(folder.RelativePath + "/", StringComparison.Ordinal)); });
+            }
+        }
+        finally { await Close(window); }
+    }
+    [AvaloniaFact]
+    public async Task RescanningASourcePreservesTheSelectedFolderAndItsGalleryFilter()
+    {
+        using var directory = new TestFolder(); directory.Image("Wedding/Candid/a.jpg"); directory.Image("Wedding/Traditional/b.jpg"); directory.Image("Other/c.jpg");
+        var window = new MainWindow(); await window.ViewModel.OpenProjectAsync(directory.File("refresh.albumproject")); await window.ViewModel.AddFolderAsync(directory.Path);
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            var folder = window.ViewModel.Folders.Single(f => f.RelativePath == "Wedding/Candid");
+            window.FindControl<ListBox>("SourceFolders")!.SelectedItem = folder;
+            Assert.Single(window.ViewModel.Visible);
+            await window.ViewModel.RefreshSourcesAsync();
+            Assert.Equal(folder, window.ViewModel.CurrentFolder);
+            Assert.Equal("a.jpg", Assert.Single(window.ViewModel.Visible).Name);
+            Assert.Contains("Wedding/Candid", window.ViewModel.ViewScope);
+            Assert.Same(window.ViewModel.CurrentFolder, window.FindControl<ListBox>("SourceFolders")!.SelectedItem);
+        }
+        finally { await Close(window); }
+    }
     [AvaloniaFact]
     public async Task FolderListSharesOneScrollSurfaceAndRemainsVirtualized()
     {

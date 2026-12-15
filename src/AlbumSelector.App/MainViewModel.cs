@@ -33,6 +33,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private bool suppressHistory;
     private bool assigningSelectionOrder;
     private bool refreshQueued;
+    private bool rebuildingFolders;
     private long selectionSequence;
     private string filter = "All photos";
     private readonly Dictionary<string, ReviewSnapshot> last = [];
@@ -58,6 +59,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     [ObservableProperty] private bool descending;
     [ObservableProperty] private bool busy;
     [ObservableProperty] private string viewTitle = "All photographs";
+    public string ViewScope => CurrentFolder is { } folder
+        ? (Sources.FirstOrDefault(s => s.Id == folder.SourceId)?.Name ?? folder.Label.Trim())
+            + (folder.RelativePath.Length > 0 ? " / " + folder.RelativePath : "") + " · includes subfolders"
+        : CurrentCategory is { } category ? "Category: " + category : "The photographs worth keeping, all in one place.";
     [ObservableProperty] private string counts = "0 photographs";
     [ObservableProperty] private string selectionSummary = "0 selected";
     [ObservableProperty] private Photo? current;
@@ -101,8 +106,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     partial void OnSortChanged(string value) => RefreshView();
     partial void OnDescendingChanged(bool value) => RefreshView();
     partial void OnColumnsChanged(int value) { Preferences.ThumbnailColumns = Math.Clamp(value, 2, 6); RefreshView(); }
-    partial void OnCurrentFolderChanged(FolderItem? value) { currentCategory = null; OnPropertyChanged(nameof(CurrentCategory)); RefreshView(); }
-    partial void OnCurrentCategoryChanged(string? value) { if (value is not null) { currentFolder = null; OnPropertyChanged(nameof(CurrentFolder)); } RefreshView(); }
+    partial void OnCurrentFolderChanged(FolderItem? value) { if (rebuildingFolders) return; currentCategory = null; OnPropertyChanged(nameof(CurrentCategory)); OnPropertyChanged(nameof(ViewScope)); RefreshView(); }
+    partial void OnCurrentCategoryChanged(string? value) { if (value is not null) { currentFolder = null; OnPropertyChanged(nameof(CurrentFolder)); } OnPropertyChanged(nameof(ViewScope)); RefreshView(); }
     partial void OnCurrentChanged(Photo? value) { LoadPreview(value); }
 
     public async Task OpenProjectAsync(string path)
@@ -373,18 +378,27 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
 
     private void BuildFolders()
     {
-        Folders.Clear();
+        var selected = CurrentFolder;
+        var previous = Folders.ToDictionary(f => (f.SourceId, f.RelativePath));
+        var next = new List<FolderItem>();
+        void Add(string source, string path, string label) => next.Add(previous.TryGetValue((source, path), out var old) && old.Label == label ? old : new(source, path, label));
         foreach (var source in Sources)
         {
-            Folders.Add(new(source.Id, "", source.Name));
+            Add(source.Id, "", source.Name);
             var paths = new SortedSet<string>(NaturalComparer.Instance);
             foreach (var p in all.Where(p => p.SourceId == source.Id))
             {
                 string folder = p.Folder;
                 while (folder.Length > 0) { paths.Add(folder); int slash = folder.LastIndexOf('/'); folder = slash < 0 ? "" : folder[..slash]; }
             }
-            foreach (var path in paths) Folders.Add(new(source.Id, path, new string(' ', 2 * (path.Count(c => c == '/') + 1)) + Path.GetFileName(path)));
+            foreach (var path in paths) Add(source.Id, path, new string(' ', 2 * (path.Count(c => c == '/') + 1)) + Path.GetFileName(path));
         }
+        rebuildingFolders = true;
+        try { Synchronize(Folders, next); }
+        finally { rebuildingFolders = false; }
+        if (selected is not null) CurrentFolder = next.FirstOrDefault(f => f.SourceId == selected.SourceId && f.RelativePath == selected.RelativePath)
+            ?? next.FirstOrDefault(f => f.SourceId == selected.SourceId && f.RelativePath.Length == 0);
+        OnPropertyChanged(nameof(ViewScope));
     }
     private void RefreshCategories()
     {
