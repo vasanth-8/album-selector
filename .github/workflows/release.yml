@@ -56,6 +56,9 @@ jobs:
       - name: Check repository hygiene
         shell: pwsh
         run: ./scripts/release/Test-RepositoryReadiness.ps1
+      - name: Check release archive safety
+        shell: pwsh
+        run: ./scripts/release/Test-ReleaseArchive.Tests.ps1
       - uses: actions/cache@v4
         with:
           path: models/*.onnx

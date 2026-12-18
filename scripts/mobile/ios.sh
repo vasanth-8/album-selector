@@ -11,8 +11,9 @@ case "$task" in
   xcodebuild -version
   # Pin the workload set supporting the runner's Xcode 26.6, rather than silently
   # installing a newer iOS SDK which requires an unavailable Xcode release.
-  dotnet workload install ios --version "${IOS_WORKLOAD_VERSION:-10.0.401}"
-  dotnet workload restore "$project" --skip-manifest-update
+  # Pin restore itself: an unversioned restore can select the SDK's newer set,
+  # even immediately after a versioned workload install.
+  dotnet workload restore "$project" --version "${IOS_WORKLOAD_VERSION:-10.0.401}"
   ;;
  build|package)
   if [[ "$rid" == ios-arm64 ]]; then

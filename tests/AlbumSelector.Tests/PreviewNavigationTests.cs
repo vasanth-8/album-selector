@@ -107,10 +107,12 @@ public sealed class PreviewNavigationTests
         using var folder = new TestFolder(); folder.Image("a.jpg"); folder.Image("b.jpg");
         var vm = new MainViewModel(new UserPreferences()); await vm.OpenProjectAsync(folder.File("sort.albumproject")); await vm.AddFolderAsync(folder.Path);
         int resets = 0; vm.Rows.CollectionChanged += (_, e) => { if (e.Action == NotifyCollectionChangedAction.Reset) resets++; };
-        var original = vm.Rows[0]; vm.Sort = "Rating"; vm.All[0].Rating = 5; await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
+        var original = vm.Rows[0]; var rated = vm.All.Single(p => p.Name == "a.jpg");
+        vm.Sort = "Rating"; rated.Rating = 5; await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background);
         Assert.Equal("b.jpg", vm.Visible[0].Name); Assert.Same(original, vm.Rows[0]);
         vm.Search = "chosen"; vm.RefreshView(); Assert.Empty(vm.Visible);
-        vm.All[0].Tags = "chosen"; await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background); Assert.Single(vm.Visible);
+        rated.Tags = "chosen"; await Avalonia.Threading.Dispatcher.UIThread.InvokeAsync(() => { }, Avalonia.Threading.DispatcherPriority.Background); Assert.Single(vm.Visible);
+        Assert.Same(rated, vm.Visible[0]);
         Assert.Equal(0, resets); await vm.DisposeAsync();
     }
 

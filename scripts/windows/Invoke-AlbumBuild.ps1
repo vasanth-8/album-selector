@@ -157,14 +157,7 @@ try { switch ($Action) {
         }
         Add-Type -AssemblyName System.IO.Compression.FileSystem
         foreach ($archive in @('AlbumSelector-Source.zip','AlbumSelector-Windows-x64-Portable.zip')) {
-            $zip = [IO.Compression.ZipFile]::OpenRead((Join-Path $releaseRoot $archive))
-            try {
-                foreach ($entry in $zip.Entries) {
-                    if ($entry.FullName -match '(^|/)oauth\.json$|\.albumproject|\.(pfx|p12|p8|key|jks|keystore|mobileprovision|user)$') { throw "Private file in archive: $($entry.FullName)" }
-                    if ($entry.FullName -match '(^|/)\.\./') { throw 'Archive path traversal detected.' }
-                    $stream = $entry.Open(); try { $stream.CopyTo([IO.Stream]::Null) } finally { $stream.Dispose() }
-                }
-            } finally { $zip.Dispose() }
+            & (Join-Path $projectRoot 'scripts/release/Test-ReleaseArchive.ps1') -Path (Join-Path $releaseRoot $archive) -SourceArchive:($archive -eq 'AlbumSelector-Source.zip')
         }
         Write-Host 'Release files, archive streams, and SHA-256 checksums verified. Feature acceptance remains separate.'
     }
