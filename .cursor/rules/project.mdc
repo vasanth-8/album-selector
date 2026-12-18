@@ -1,0 +1,8 @@
+---
+description: Shared Album Selector development and handoff instructions
+alwaysApply: true
+---
+
+Read the repository-root [AGENTS.md](../../AGENTS.md) before changing code. Follow its architecture, behavior constraints, build/test and release guidance.
+
+Read [docs/CONTINUATION.md](../../docs/CONTINUATION.md) for the current handoff and verification limits. Keep the actual project instructions in those shared files rather than duplicating them here.

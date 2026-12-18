@@ -1,4 +1,4 @@
-name: Draft release
+name: Build and publish tagged release
 on:
   push:
     tags: ['v*']
@@ -11,7 +11,7 @@ on:
 permissions:
   contents: read
 concurrency:
-  group: draft-release-${{ github.ref }}
+  group: release-${{ github.ref }}
   cancel-in-progress: false
 jobs:
   validate:
@@ -37,13 +37,20 @@ jobs:
           $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
           if ($env:EVENT_NAME -eq 'push' -and $env:REF_NAME -ne "v$version") { throw 'Tag does not match authoritative version.' }
           if ($env:EVENT_NAME -eq 'workflow_dispatch' -and $env:REQUESTED_VERSION -ne $version) { throw 'Requested version mismatch.' }
+          $source = (Get-Content update-source.json -Raw | ConvertFrom-Json).repository
+          if ($source -ne $env:GITHUB_REPOSITORY) { throw 'Embedded update repository must match this GitHub repository.' }
           "version=$version" >> $env:GITHUB_OUTPUT
           "channel=$((Get-Content version.json -Raw | ConvertFrom-Json).channel)" >> $env:GITHUB_OUTPUT
+      - name: Check repository hygiene
+        shell: pwsh
+        run: ./scripts/release/Test-RepositoryReadiness.ps1
       - uses: actions/cache@v4
         with:
           path: models/*.onnx
           key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
+      - run: sudo apt-get update && sudo apt-get install -y libfontconfig1 libfreetype6 libx11-6 libice6 libsm6
+      - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- assets .
       - run: dotnet test AlbumSelector.sln -c Release --logger trx --results-directory artifacts/test-results
       - run: dotnet format whitespace AlbumSelector.sln --verify-no-changes --no-restore
       - uses: actions/upload-artifact@v4
@@ -81,6 +88,14 @@ jobs:
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- assets .
       - if: runner.os == 'Windows'
         run: choco install innosetup --yes --no-progress
+      - name: Optional distributor Drive configuration (never part of source archives)
+        shell: pwsh
+        env:
+          DESKTOP_OAUTH_JSON: ${{ secrets.GOOGLE_DESKTOP_OAUTH_JSON }}
+          DRIVE_PUBLIC_JSON: ${{ secrets.GOOGLE_DRIVE_PUBLIC_JSON }}
+        run: |
+          if ($env:DESKTOP_OAUTH_JSON) { [IO.File]::WriteAllText((Join-Path $PWD 'oauth.json'), $env:DESKTOP_OAUTH_JSON) }
+          if ($env:DRIVE_PUBLIC_JSON) { [IO.File]::WriteAllText((Join-Path $PWD 'drive-public.json'), $env:DRIVE_PUBLIC_JSON) }
       - if: runner.os == 'Windows'
         shell: pwsh
         run: ./release_all.ps1 -SkipAndroid
@@ -115,13 +130,32 @@ jobs:
           path: models/*.onnx
           key: models-${{ runner.os }}-${{ hashFiles('models/manifest.json') }}
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- models .
-      - shell: pwsh
+      - name: Build with the persistent Android signing identity
+        shell: pwsh
+        env:
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          EXPECTED_SIGNER: ${{ vars.ANDROID_SIGNER_SHA256 }}
         run: |
-          ./build_android.ps1 -Configuration Release -Architecture arm64
-          ./build_android.ps1 -Configuration Release -Architecture universal
+          if (!$env:ANDROID_KEYSTORE_BASE64 -or !$env:EXPECTED_SIGNER) { throw 'Configure persistent Android signing secrets and ANDROID_SIGNER_SHA256; ephemeral CI keys cannot update installed apps.' }
+          $env:ANDROID_KEYSTORE_PATH = Join-Path $env:RUNNER_TEMP 'album-release.keystore'
+          try {
+            [IO.File]::WriteAllBytes($env:ANDROID_KEYSTORE_PATH, [Convert]::FromBase64String($env:ANDROID_KEYSTORE_BASE64))
+            chmod 600 $env:ANDROID_KEYSTORE_PATH
+            ./build_android.ps1 -Configuration Release -Architecture arm64 -Signed
+            if (!$?) { throw 'ARM64 build failed.' }
+            ./build_android.ps1 -Configuration Release -Architecture universal -Signed
+            if (!$?) { throw 'Universal build failed.' }
+            foreach ($report in Get-ChildItem artifacts/android -Filter SIGNATURE_REPORT.txt -Recurse) {
+              $text = Get-Content $report.FullName -Raw
+              if ($text -notmatch ('certificate SHA-256 digest: ' + [regex]::Escape($env:EXPECTED_SIGNER.ToLowerInvariant()))) { throw 'APK signer differs from the expected installed-app identity.' }
+            }
+          } finally { if (Test-Path -LiteralPath $env:ANDROID_KEYSTORE_PATH) { Remove-Item -LiteralPath $env:ANDROID_KEYSTORE_PATH -Force } }
       - uses: actions/upload-artifact@v4
         with:
-          name: packages-android-development
+          name: packages-android
           path: artifacts/android
   ios-simulator:
     needs: validate
@@ -177,13 +211,16 @@ jobs:
         run: |
           New-Item -ItemType Directory release-assets | Out-Null
           Get-ChildItem artifacts/collected -Recurse -File | Where-Object { $_.Name -like "AlbumSelector-*-v$env:VERSION*" } | Copy-Item -Destination release-assets
+          foreach ($report in Get-ChildItem artifacts/collected -Filter SIGNATURE_REPORT.txt -Recurse) {
+            Copy-Item $report.FullName (Join-Path release-assets ("ANDROID_" + $report.Directory.Name + '_SIGNATURE_REPORT.txt'))
+          }
           foreach ($platform in @('Windows','macOS','Linux','Android','Source')) {
             if (!(Get-ChildItem release-assets -Filter "AlbumSelector-$platform-*-v$env:VERSION*" ) -and $platform -ne 'Source') { throw "Missing mandatory package: $platform" }
           }
           if (!(Test-Path "release-assets/AlbumSelector-Source-v$env:VERSION.zip")) { throw 'Missing source archive.' }
           Copy-Item docs/RELEASE_NOTES.md,docs/PLATFORM_COMPATIBILITY.md,KNOWN_LIMITATIONS.md,PRIVACY.md,SECURITY.md release-assets
           ./scripts/release/New-ReleaseManifest.ps1 -Directory release-assets
-      - name: Create draft only
+      - name: Upload assets as a draft, then publish
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
@@ -192,3 +229,10 @@ jobs:
           flags=()
           if [[ "$CHANNEL" != stable || "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
           gh release create "v$VERSION" --verify-tag --draft "${flags[@]}" --title "Album Selector $VERSION — $CHANNEL" --notes-file release-assets/RELEASE_NOTES.md release-assets/*
+          gh release view "v$VERSION" --json assets --jq '.assets[].name' > uploaded-assets.txt
+          while IFS= read -r file; do grep -Fxq "$file" uploaded-assets.txt || exit 1; done < <(find release-assets -maxdepth 1 -type f -printf '%f\n')
+          if [[ "$CHANNEL" == stable && "$VERSION" != *-* ]]; then
+            gh release edit "v$VERSION" --draft=false --latest
+          else
+            gh release edit "v$VERSION" --draft=false --prerelease --latest=false
+          fi

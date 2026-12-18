@@ -5,7 +5,7 @@ using Avalonia.Media;
 
 namespace AlbumSelector.App;
 
-public sealed class HelpWindow : Window
+public sealed class HelpWindow : AlbumSelector.ExportUI.ScreenAwareWindow
 {
     public const string DriveHelp = "Choose Open Drive link in the sidebar and paste a Google Drive photograph or folder link. Album Selector tries public access when configured. If authentication is needed, complete Google sign-in in your system browser and return to the app; it then retries the same link. Without a public API key, the app uses Google sign-in directly.\n\nGoogle sign-in must be enabled with a Desktop OAuth configuration supplied by the app provider. Local folders continue to work without internet access or Google sign-in.\n\nOptional public API-key controls are under Connection settings. Projects and export manifests never contain API keys or OAuth tokens. Disconnect Google Drive in Settings. Never enter your Google password in Album Selector.";
     public HelpWindow(bool googleDrive = false)
@@ -25,7 +25,7 @@ public sealed class HelpWindow : Window
         Topic("Getting started", "1. Create or open a project.\n2. Choose Add folder to import photographs from this computer. Source originals stay where they are.\n3. Use Keep or Selected for the album to choose photographs. Ratings, categories and tags help organise your selection.\n4. Open Export selection to copy originals or export filenames.\n\nDouble-click a photograph for the large preview. Use Previous/Next, Left/Right or the bottom filmstrip to navigate. Keep this photograph and Space update the same album selection as the gallery. Home/End jump to the first/last photo; Fit resets zoom and F11 toggles full screen.\n\nReview changes autosave to the project. A filtered gallery does not remove hidden photographs from your selection. The left sidebar scrolls when there are more options than the window can show. Help and Settings stay at the bottom of the sidebar.");
         Topic("Google Drive", DriveHelp);
         Topic("Exports", "Filename lists and original-photo copies have independent category settings. CSV, TXT, JSON, XLSX and PDF lists are available, along with PDF contact sheets.\n\nBefore copying originals, Album Selector scans for destination conflicts. The default is one batch review with safe keep-both names. Review every proposed path, apply a policy to all conflicts or override individual photographs. Existing destination files are overwritten only with explicit consent.\n\nThe export manifest records original, planned and actual filenames, successful copies, renames, skips and failures. Source photographs are never opened for writing.");
-        Topic("Shortcuts", "Space: toggle selection\nArrow keys: previous / next photograph\nEnter: large preview\nF: favourite · X: reject · P: select\n0–5: rating\nCtrl/Cmd+A: select visible\nCtrl/Cmd+Z / Y: undo / redo\nCtrl/Cmd+S: save pending changes\nCtrl/Cmd+F: search\nCtrl/Cmd+N / O: new / open project\nF5: rescan local sources\nF11: full screen");
+        Topic("Shortcuts", "Space: toggle selection\nArrow keys: previous / next photograph\nEnter: large preview\nF: favourite · X: clear Keep · P: select\n0–5: rating\nCtrl/Cmd+A: select visible\nCtrl/Cmd+Z / Y: undo / redo\nCtrl/Cmd+S: save pending changes\nCtrl/Cmd+F: search\nCtrl/Cmd+N / O: new / open project\nF5: rescan local sources\nF11: full screen");
         tabs.SelectedIndex = googleDrive ? 1 : 0;
         var close = new Button { Content = "Close", IsCancel = true, HorizontalAlignment = HorizontalAlignment.Right };
         close.Click += (_, _) => Close();
@@ -34,7 +34,7 @@ public sealed class HelpWindow : Window
     }
 }
 
-public sealed class DriveSetupWindow : Window
+public sealed class DriveSetupWindow : AlbumSelector.ExportUI.ScreenAwareWindow
 {
     public DriveSetupWindow()
     {

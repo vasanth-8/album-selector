@@ -9,6 +9,7 @@
     <Description>Local-first photo selection and album preparation</Description>
   </PropertyGroup>
   <ItemGroup>
+    <Content Include="../../oauth.json" Link="oauth.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../oauth.json')" />
     <Content Include="../../drive-public.json" Link="drive-public.json" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../drive-public.json')" />
     <ProjectReference Include="../AlbumSelector.ExportUI/AlbumSelector.ExportUI.csproj" />
     <Content Include="../../docs/THIRD_PARTY_LICENSES.txt" Link="THIRD_PARTY_LICENSES.txt" CopyToOutputDirectory="PreserveNewest" CopyToPublishDirectory="PreserveNewest" Condition="Exists('../../docs/THIRD_PARTY_LICENSES.txt')" />

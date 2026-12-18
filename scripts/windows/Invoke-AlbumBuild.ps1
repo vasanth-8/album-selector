@@ -82,10 +82,19 @@ try { switch ($Action) {
     'smoke' {
         $exe = Join-Path $publishRoot 'AlbumSelector.exe'
         if (!(Test-Path -LiteralPath $exe)) { throw 'Run build.bat first.' }
-        $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test' -PassThru -WindowStyle Hidden
+        $startedUtc = [DateTime]::UtcNow
+        $process = Start-Process -FilePath $exe -ArgumentList '--smoke-test','--exercise-restoration' -PassThru -WindowStyle Hidden
         if (!$process.WaitForExit(30000)) { $process.Kill(); throw 'Packaged application failed to exit its smoke test.' }
         if ($process.ExitCode -ne 0) { throw "Packaged application exited $($process.ExitCode)" }
-        'Packaged application launched and exited successfully.' | Set-Content -LiteralPath (Join-Path $artifactRoot 'SMOKE_REPORT.txt')
+        $dataDirectory = if ($env:ALBUMSELECTOR_DATA) { $env:ALBUMSELECTOR_DATA } else { Join-Path ([Environment]::GetFolderPath('LocalApplicationData')) 'AlbumSelector' }
+        $boundsReport = Join-Path $dataDirectory 'startup-window-bounds.json'
+        if (!(Test-Path -LiteralPath $boundsReport) -or (Get-Item -LiteralPath $boundsReport).LastWriteTimeUtc -lt $startedUtc) { throw 'Fresh startup window bounds report missing.' }
+        $bounds = Get-Content -LiteralPath $boundsReport -Raw | ConvertFrom-Json
+        Copy-Item -LiteralPath $boundsReport -Destination (Join-Path $artifactRoot 'STARTUP_WINDOW_BOUNDS.json') -Force
+        if (@($bounds.samples | Where-Object { $_.phase -like 'maximized*' -and (!$_.fillsWorkingArea -or $_.windowState -ne 'Maximized') }).Count) { throw 'Maximized main window does not fill its monitor working area.' }
+        if (@($bounds.samples | Where-Object { $_.phase -eq 'movement-stability' -and $_.adjustmentsDuringMovement -ne 0 }).Count) { throw 'Application repositioned the window during continuous monitor movement.' }
+        if (!$bounds.withinWorkingArea) { throw 'Main window extends outside its target monitor working area.' }
+        @('Packaged application launched and exited successfully.', "Main window fits one monitor working area. Connected monitors: $($bounds.monitorCount); scaling: $($bounds.scaling).") | Set-Content -LiteralPath (Join-Path $artifactRoot 'SMOKE_REPORT.txt')
     }
     'build_installer' {
         if ($Runtime -notin @('win-x64','win-arm64')) { throw 'Windows installer requires win-x64 or win-arm64.' }
@@ -116,12 +125,12 @@ try { switch ($Action) {
         if (Test-Path -LiteralPath $sourceArchive) { Remove-Item -LiteralPath $sourceArchive }
         $zip = [IO.Compression.ZipFile]::Open($sourceArchive, [IO.Compression.ZipArchiveMode]::Create)
         try {
-            $sourceDirs = @('src','tests','tools/AlbumSelector.Tools','assets','models','scripts','packaging','docs','.github')
+            $sourceDirs = @('src','tests','tools/AlbumSelector.Tools','assets','models','scripts','packaging','docs','.github','.cursor/rules')
             $files = @()
             foreach ($dir in $sourceDirs) {
                 if (Test-Path -LiteralPath (Join-Path $projectRoot $dir)) { $files += Get-ChildItem -LiteralPath (Join-Path $projectRoot $dir) -Recurse -File }
             }
-            $files += Get-ChildItem -LiteralPath $projectRoot -File | Where-Object { $_.Extension -in @('.md','.sln','.slnx','.props','.ps1','.bat','.sh') -or $_.Name -in @('version.json','global.json','LICENSE','.gitignore','.gitattributes','.editorconfig','NuGet.config') }
+            $files += Get-ChildItem -LiteralPath $projectRoot -File | Where-Object { $_.Extension -in @('.md','.sln','.slnx','.props','.ps1','.bat','.sh') -or $_.Name -in @('version.json','update-source.json','global.json','LICENSE','.gitignore','.gitattributes','.editorconfig','NuGet.config') }
             foreach ($file in $files) {
                 $relative = $file.FullName.Substring($projectRoot.Length + 1).Replace('\','/')
                 if ($relative -match '(^|/)(bin|obj|\.git|\.vs)/|(^|/)(oauth\.json|\.env[^/]*|credentials\.json|tokens?\.json|client_secret[^/]*\.json|[^/]*\.secrets\.json|local\.settings\.json)$|\.albumproject|\.(pfx|p12|p8|pem|key|jks|keystore|mobileprovision|user|partial)$') { continue }

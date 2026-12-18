@@ -49,12 +49,13 @@ public sealed class BestShotService(string modelDirectory)
         AdaptiveInference? detector = null, recognizer = null;
         var assessments = new List<PhotoAssessment>(); var failures = new List<string>(); var diagnostics = new List<string>();
         var grouping = new CandidateGrouping(options); int count = 0;
+        var repeatedSizes = photos.GroupBy(p => p.Size).Where(g => g.Count() > 1).Select(g => g.Key).ToHashSet();
         try
         {
             foreach (var p in photos.OrderBy(p => p.SourceId).ThenBy(p => options.GroupAcrossFolders ? "" : p.Folder).ThenBy(p => p.CaptureUtc ?? p.ModifiedUtc).ThenBy(p => p.Name, NaturalComparer.Instance))
             {
                 ct.ThrowIfCancellationRequested();
-                if (options.Mode != AnalysisMode.GeneralQuality) p.SimilarGroup = null;
+                if (options.Mode != AnalysisMode.GeneralQuality) { p.SimilarGroup = null; p.DuplicateGroup = null; }
                 string originalPath = p.Path; RemotePhotoStaging? staging = null;
                 try
                 {
@@ -68,6 +69,14 @@ public sealed class BestShotService(string modelDirectory)
                     using (var source = File.OpenRead(p.Path)) using (var codec = SKCodec.Create(source))
                         if (codec is not null) { p.Width = codec.Info.Width; p.Height = codec.Info.Height; }
                     bool detectContent = options.Mode != AnalysisMode.GeneralQuality;
+                    string? exactHash = null;
+                    if (detectContent && repeatedSizes.Contains(p.Size))
+                    {
+                        // Hash the already-staged original; never request a second Drive download.
+                        await using var original = File.OpenRead(p.Path);
+                        exactHash = Convert.ToHexString(await SHA256.HashDataAsync(original, ct));
+                        p.ContentHash = exactHash;
+                    }
                     var objects = detectContent ? contentModels.Detect(bitmap) : [];
                     var semantic = detectContent ? contentModels.Embed(bitmap) : null;
                     var faces = new List<FaceFeature>();
@@ -112,7 +121,7 @@ public sealed class BestShotService(string modelDirectory)
                     assessments.Add(assessment); p.Quality = quality.Score;
                     p.AnalysisReason = $"{content.Kind} · {content.Explanation} {faces.Count} model-detected faces. {quality.Explanation}";
                     p.AnalysisJson = System.Text.Json.JsonSerializer.Serialize(new { version = 2, mode = options.Mode, content, quality, provider });
-                    if (detectContent) grouping.Add(Describe(bitmap) with { Photo = p, Faces = faces, Content = content, SceneEmbedding = semantic!.Embedding, Subjects = subjectFeatures });
+                    if (detectContent) { p.DuplicateGroup = exactHash; grouping.Add(Describe(bitmap) with { Photo = p, Faces = faces, Content = content, SceneEmbedding = semantic!.Embedding, Subjects = subjectFeatures }); }
                 }
                 catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or OnnxRuntimeException or HttpRequestException)
                 { p.Quality = null; p.AnalysisJson = ""; p.AnalysisReason = "Analysis unavailable: " + e.Message; failures.Add(p.Name + ": " + e.Message); }
@@ -298,15 +307,16 @@ internal sealed class CandidateGrouping(BestShotOptions options)
         public List<Photo> Photos { get; } = [feature.Photo];
     }
     private readonly Queue<Anchor> active = new();
-    private readonly List<Anchor> grouped = [];
+    private readonly List<Photo> processed = [];
     public void Add(PhotoFeatures feature)
     {
+        processed.Add(feature.Photo);
         var match = active.FirstOrDefault(a => BestShotService.Similar(a.Feature!, feature, options));
         if (match is not null)
         {
             if (match.Photos.Count == 1)
             {
-                match.Feature!.Photo.SimilarGroup = Guid.NewGuid().ToString("N"); grouped.Add(match);
+                match.Feature!.Photo.SimilarGroup = Guid.NewGuid().ToString("N");
             }
             feature.Photo.SimilarGroup = match.Feature!.Photo.SimilarGroup;
             match.Photos.Add(feature.Photo);
@@ -320,12 +330,18 @@ internal sealed class CandidateGrouping(BestShotOptions options)
             expired.Feature = null;
         }
     }
-    public IReadOnlyList<BestShotGroup> Finish() => grouped.Select(g =>
+    public IReadOnlyList<BestShotGroup> Finish() => ThumbnailStatus.RecommendationGroups(processed)
+        .Where(g => g.Length > 1).Select(photos =>
     {
-        var ranked = g.Photos.OrderByDescending(p => p.Quality ?? double.NegativeInfinity).ThenBy(p => p.Name, NaturalComparer.Instance).ToArray();
-        var preferred = ranked.FirstOrDefault(p => p.BestShotOverride) ?? ranked[0];
-        return new BestShotGroup(g.Photos[0].SimilarGroup!, ranked, preferred,
-            (preferred.BestShotOverride ? "Manual recommendation override. " : "Technical quality ranking. ") +
-            "Scene and subject appearance/semantic similarity required; matching faces used when available. Missing faces never count as poor quality. " + preferred.AnalysisReason);
+        string id = photos.Select(p => p.SimilarGroup).FirstOrDefault(id => id is not null) ?? Guid.NewGuid().ToString("N");
+        foreach (var photo in photos) photo.SimilarGroup = id;
+        var ranked = photos.OrderByDescending(p => p.Quality ?? double.NegativeInfinity)
+            .ThenBy(p => p.Name, NaturalComparer.Instance).ThenBy(p => p.Id, StringComparer.Ordinal).ToArray();
+        var preferred = ThumbnailStatus.Preferred(ranked);
+        bool identical = photos.All(p => p.DuplicateGroup is not null && p.DuplicateGroup == photos[0].DuplicateGroup);
+        return new BestShotGroup(id, ranked, preferred,
+            (preferred.BestShotOverride ? "Manual recommendation override. " : identical ?
+                "Identical original bytes: one consistent representative, with no quality advantage implied. " : "Technical quality ranking. ") +
+            (identical ? "" : "Scene and subject similarity or identical original bytes required. Missing faces never count as poor quality. ") + preferred.AnalysisReason);
     }).ToArray();
 }

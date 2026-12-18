@@ -113,6 +113,75 @@ public class ContentAnalysisTests
         if (fixture == "coffee.png") Assert.Equal(ContentKind.Food, assessed.Content.Kind);
         Assert.Contains("version", p.AnalysisJson);
     }
+    [Theory]
+    [InlineData("astronaut.png")]
+    [InlineData("chelsea.png")]
+    [InlineData("coffee.png")]
+    public async Task OneAnalysisGroupsIdenticalOriginalsAcrossSourcesAndMoments(string fixture)
+    {
+        var first = PhotoFor(Fixture(fixture)); first.SourceId = "first";
+        var copy = PhotoFor(Fixture(fixture)); copy.SourceId = "second";
+        copy.ModifiedUtc = first.ModifiedUtc.AddYears(1); copy.IsSelected = true;
+        copy.BestShotOverride = true;
+        var result = await new BestShotService(Path.Combine(Root, "models")).AnalyseDetailedAsync([first, copy],
+            new() { Hardware = InferencePreference.CpuOnly, CandidateLimit = 1 }, ct: TestContext.Current.CancellationToken);
+        Assert.Empty(result.Failures); var group = Assert.Single(result.Groups); Assert.Empty(result.Standalone);
+        Assert.Equal(2, group.Photos.Count); Assert.Same(copy, group.Recommendation);
+        Assert.Equal(first.DuplicateGroup, copy.DuplicateGroup); Assert.NotNull(first.ContentHash);
+        Assert.Equal(first.SimilarGroup, copy.SimilarGroup);
+        Assert.Equal(copy.Id, Assert.Single(ThumbnailStatus.Calculate([first, copy]).BestChoices));
+        Assert.True(copy.IsSelected); Assert.False(first.IsSelected); Assert.False(first.IsRejected);
+        copy.BestShotOverride = false;
+        Assert.Equal(ThumbnailStatus.Preferred([first, copy]).Id, Assert.Single(ThumbnailStatus.Calculate([copy, first]).BestChoices));
+    }
+
+    [Fact]
+    public async Task DriveBestChoiceHashesStagedOriginalWithoutDownloadingTwice()
+    {
+        var first = PhotoFor(Fixture("chelsea.png")); first.DriveId = "first"; first.Path = "drive:first";
+        var copy = PhotoFor(Fixture("chelsea.png")); copy.DriveId = "copy"; copy.Path = "drive:copy";
+        var remote = new CountingOriginalSource(Fixture("chelsea.png"));
+        var result = await new BestShotService(Path.Combine(Root, "models")).AnalyseDetailedAsync([first, copy],
+            new() { Mode = AnalysisMode.ObjectAndScene, Hardware = InferencePreference.CpuOnly },
+            ct: TestContext.Current.CancellationToken, remote: remote);
+        Assert.Empty(result.Failures); Assert.Single(result.Groups); Assert.Equal(2, remote.Downloads);
+        Assert.Equal("drive:first", first.Path); Assert.Equal("drive:copy", copy.Path);
+        Assert.NotNull(first.ContentHash); Assert.Equal(first.ContentHash, copy.ContentHash);
+    }
+
+    private sealed class CountingOriginalSource(string file) : IPhotoSource
+    {
+        public int Downloads { get; private set; }
+        public IAsyncEnumerable<Photo> ScanAsync(PhotoSource source, CancellationToken cancellationToken = default) => throw new NotSupportedException();
+        public Task<Stream> OpenOriginalAsync(Photo photo, CancellationToken cancellationToken = default)
+        { Downloads++; return Task.FromResult<Stream>(File.OpenRead(file)); }
+    }
+
+    [Fact]
+    public void IdenticalCopiesSurviveExpiredFeatureAnchorsWithoutGroupingUnrelatedSubjects()
+    {
+        var features = Enumerable.Range(0, 5).Select(i => Subject(i.ToString(), label: "subject" + i)).ToArray();
+        features[0].Photo.DuplicateGroup = features[4].Photo.DuplicateGroup = "verified-original-bytes";
+        features[0].Photo.Quality = features[4].Photo.Quality = 75;
+        var group = Assert.Single(BestShotService.Group(features, options: new() { CandidateLimit = 1 }));
+        Assert.Equal(2, group.Photos.Count); Assert.Contains(features[0].Photo, group.Photos); Assert.Contains(features[4].Photo, group.Photos);
+        Assert.Contains("no quality advantage", group.Reason);
+        Assert.Single(ThumbnailStatus.Calculate(features.Select(f => f.Photo)).BestChoices);
+    }
+
+    [Fact]
+    public void ExactCopiesBridgeAnalysedGroupsAndLegacyMetadataWithoutMarkingUniquePhotos()
+    {
+        var a = new Photo { Id = "a", RelativePath = "a", DuplicateGroup = "bytes", SimilarGroup = "moment", Quality = 80 };
+        var b = new Photo { Id = "b", RelativePath = "b", SimilarGroup = "moment", Quality = 90 };
+        var c = new Photo { Id = "c", RelativePath = "c", DuplicateGroup = "bytes" };
+        var unique = new Photo { Id = "unique", Quality = 100 };
+        Assert.Equal("b", Assert.Single(ThumbnailStatus.Calculate([a, b, c, unique]).BestChoices));
+        c.BestShotOverride = true;
+        Assert.Equal("c", Assert.Single(ThumbnailStatus.Calculate([a, b, c, unique]).BestChoices));
+        Assert.All(new[] { a, b, c, unique }, p => Assert.False(p.IsSelected));
+    }
+
     [Fact]
     public async Task GeneralQualityWorksWithNoModelDirectoryAndScoresEveryUniquePhoto()
     {

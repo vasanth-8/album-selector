@@ -6,7 +6,7 @@ using Avalonia.Media;
 
 namespace AlbumSelector.App;
 
-public sealed class BestShotSettingsWindow : Window
+public sealed class BestShotSettingsWindow : AlbumSelector.ExportUI.ScreenAwareWindow
 {
     public BestShotOptions? SelectedOptions { get; private set; }
     public BestShotSettingsWindow(BestShotOptions current)

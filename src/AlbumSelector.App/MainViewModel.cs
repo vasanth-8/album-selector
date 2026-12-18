@@ -11,6 +11,7 @@ namespace AlbumSelector.App;
 
 public sealed record FolderItem(string SourceId, string RelativePath, string Label)
 {
+    public string FullName => string.IsNullOrWhiteSpace(RelativePath) ? Label.Trim() : RelativePath;
     public override string ToString() => Label;
 }
 public sealed class PhotoRow(IEnumerable<Photo> photos, int columnCount = 4) : ObservableObject
@@ -45,11 +46,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ObservableCollection<FolderItem> Folders { get; } = [];
     public ObservableCollection<PhotoSource> Sources { get; } = [];
     public ObservableCollection<string> Categories { get; } = [];
+    public ObservableCollection<string> Tags { get; } = [];
+    [ObservableProperty] private string? tagFilter;
+    private bool updatingTags;
+    public bool HasTags => Tags.Count > 0;
+    public bool HasTagFilter => TagFilter is not null;
+    partial void OnTagFilterChanged(string? value) { OnPropertyChanged(nameof(HasTagFilter)); if (!updatingTags) RefreshView(); }
+    public void ToggleTagFilter(string tag) => TagFilter = TagFilter is not null && PhotoTags.Key(TagFilter) == PhotoTags.Key(tag) ? null : Tags.FirstOrDefault(t => PhotoTags.Key(t) == PhotoTags.Key(tag)) ?? tag;
     public ObservableCollection<Photo> Visible { get; } = [];
     public bool IsRefreshingView { get; private set; }
     public event Action? ViewRefreshed;
     public IReadOnlyList<Photo> All => all;
-    public string[] Filters { get; } = ["All photos", "Selected", "Unselected", "Favourites", "Rejected", "4+ stars", "Duplicates", "Similar groups"];
+    public string[] Filters { get; } = ["All photos", "Selected", "Unselected", "Favourites", "1+ stars", "2+ stars", "3+ stars", "4+ stars", "5 stars"];
     public string[] Sorts { get; } = ["Filename", "Capture date", "Modified date", "Size", "Rating", "Selection order", "Category", "Quality"];
     [ObservableProperty] private string projectTitle = "Your next album starts here";
     [ObservableProperty] private string status = "Add a local folder to start. Originals always stay untouched.";
@@ -79,7 +87,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     private HashSet<string> duplicateIds = new(StringComparer.Ordinal);
     public bool IsDuplicate(Photo photo) => duplicateIds.Contains(photo.Id);
     private bool adjacentPreloading;
-    public void SetAdjacentPreloading(bool enabled) { adjacentPreloading = enabled; if (enabled) PrefetchAdjacent(); else if (Current is not null) Drive.RetainCurrentPreview(Current); else Drive.ClearPreviewCache(); }
+    public int PreviewEdge => PreviewQuality.Edge(Preferences.HdPreview);
+    public void SetHdPreview(bool enabled) { Preferences.HdPreview = enabled; Preferences.Save(); Drive.ClearPreviewCache(); LoadPreview(Current); }
+    public void SetAdjacentPreloading(bool enabled) { adjacentPreloading = enabled; if (enabled) PrefetchAdjacent(); else if (Current is not null) Drive.RetainCurrentPreview(Current, PreviewEdge); else Drive.ClearPreviewCache(); }
     private void PrefetchAdjacent()
     {
         if (!adjacentPreloading || Current is null) return;
@@ -87,7 +97,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (index < 0) return;
         foreach (int neighbor in new[] { index - 1, index + 1 })
             if (neighbor >= 0 && neighbor < Visible.Count && Visible[neighbor].DriveId is not null) _ = PrefetchAsync(Visible[neighbor]);
-        async Task PrefetchAsync(Photo photo) { try { await Drive.PreviewAsync(photo, Images, default); } catch { /* Optional prefetch must not interrupt navigation. */ } }
+        async Task PrefetchAsync(Photo photo) { try { await Drive.PreviewAsync(photo, Images, default, PreviewEdge); } catch { /* Optional prefetch must not interrupt navigation. */ } }
     }
 
     public MainViewModel(UserPreferences? preferences = null, GoogleDriveService? drive = null, string? driveConfigurationFile = null)
@@ -102,13 +112,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         searchTimer.Tick += (_, _) => { searchTimer.Stop(); RefreshView(); };
     }
 
-    partial void OnSearchChanged(string value) { searchTimer.Stop(); searchTimer.Start(); }
+    public bool HasSearch => Search.Length > 0;
+    public string SortDirection => Descending ? "↓ Desc" : "↑ Asc";
+    public string SortDirectionHelp => Descending ? "Descending order · click for ascending" : "Ascending order · click for descending";
+    partial void OnSearchChanged(string value) { OnPropertyChanged(nameof(HasSearch)); searchTimer.Stop(); searchTimer.Start(); }
     partial void OnSortChanged(string value) => RefreshView();
-    partial void OnDescendingChanged(bool value) => RefreshView();
+    partial void OnDescendingChanged(bool value) { OnPropertyChanged(nameof(SortDirection)); OnPropertyChanged(nameof(SortDirectionHelp)); RefreshView(); }
     partial void OnColumnsChanged(int value) { Preferences.ThumbnailColumns = Math.Clamp(value, 2, 6); RefreshView(); }
     partial void OnCurrentFolderChanged(FolderItem? value) { if (rebuildingFolders) return; currentCategory = null; OnPropertyChanged(nameof(CurrentCategory)); OnPropertyChanged(nameof(ViewScope)); RefreshView(); }
     partial void OnCurrentCategoryChanged(string? value) { if (value is not null) { currentFolder = null; OnPropertyChanged(nameof(CurrentFolder)); } OnPropertyChanged(nameof(ViewScope)); RefreshView(); }
-    partial void OnCurrentChanged(Photo? value) { LoadPreview(value); }
+    public bool HasCurrent => Current is not null;
+    partial void OnCurrentChanged(Photo? value) { OnPropertyChanged(nameof(HasCurrent)); LoadPreview(value); }
 
     public async Task OpenProjectAsync(string path)
     {
@@ -145,15 +159,30 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         await EnsureProjectAsync();
         string full = Path.TrimEndingDirectorySeparator(Path.GetFullPath(folder));
-        var existing = Sources.FirstOrDefault(s => s.Kind == "local" && Path.TrimEndingDirectorySeparator(Path.GetFullPath(s.Location)).Equals(full, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal));
-        var source = existing ?? new PhotoSource(Guid.NewGuid().ToString("N"), Path.GetFileName(full), full);
+        var requested = new PhotoSource(Guid.NewGuid().ToString("N"), Path.GetFileName(full), full);
+        var existing = Sources.FirstOrDefault(s => SourceFolderOverlap.TryRelative(s, requested, out _));
+        var source = existing ?? requested;
         await RunAsync("Scanning folder", async ct =>
         {
             await store!.AddSourceAsync(source, ct);
+            foreach (var child in Sources.Where(s => s.Id != source.Id && SourceFolderOverlap.TryRelative(source, s, out _)).ToArray())
+            {
+                SourceFolderOverlap.TryRelative(source, child, out string prefix);
+                await store.ReparentSourceAsync(child, source, prefix, ct);
+                foreach (var photo in all.Where(p => p.SourceId == child.Id))
+                {
+                    photo.SourceId = source.Id; photo.SourceName = source.Name;
+                    photo.RelativePath = (prefix.Length == 0 ? "" : prefix + "/") + photo.RelativePath;
+                }
+                Sources.Remove(child);
+            }
+            var identities = all.Where(p => p.SourceId == source.Id).ToDictionary(p => p.RelativePath, p => p.Id);
             var scanned = await Task.Run(async () =>
             {
                 var items = new List<Photo>();
                 await foreach (var p in new LocalPhotoSource().ScanAsync(source, ct)) items.Add(p);
+                foreach (var p in items) if (identities.TryGetValue(p.RelativePath, out string? id)) p.Id = id;
+                items = (await store.FilterIncludedAsync(items, ct)).ToList();
                 for (int offset = 0; offset < items.Count; offset += 250) await store.UpsertPhotosAsync(items.Skip(offset).Take(250), ct);
                 return items;
             }, ct);
@@ -181,16 +210,18 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (Uri.IsWellFormedUriString(folderId, UriKind.Absolute)) { await OpenDriveLinkAsync(folderId); return; }
         await EnsureProjectAsync();
-        var source = new PhotoSource((publicAccess ? GoogleDriveService.PublicSourcePrefix : "") + Guid.NewGuid().ToString("N"), name, folderId, publicAccess ? "drive-public" : "drive");
+        var source = Sources.FirstOrDefault(s => s.Kind.StartsWith("drive", StringComparison.Ordinal) && s.Location == folderId)
+            ?? new PhotoSource((publicAccess ? GoogleDriveService.PublicSourcePrefix : "") + Guid.NewGuid().ToString("N"), name, folderId, publicAccess ? "drive-public" : "drive");
         await RunAsync("Browsing Google Drive", async ct =>
         {
             var items = new List<Photo>();
             await foreach (var p in Drive.ScanAsync(source, ct)) items.Add(p);
+            items = (await store!.FilterIncludedAsync(items, ct)).ToList();
             var known = all.Where(p => p.DriveId is not null).Select(p => p.DriveId!).ToHashSet(StringComparer.Ordinal);
             items.RemoveAll(p => !known.Add(p.DriveId!));
             if (items.Count == 0) { ThumbnailsInvalidated?.Invoke(); LoadPreview(Current); Status = "Drive reconnected. These photographs are already in the project; selections preserved."; return; }
             await store!.AddSourceAsync(source, ct); await store.UpsertPhotosAsync(items, ct);
-            Sources.Add(source); foreach (var p in items) { all.Add(p); Attach(p); }
+            if (!Sources.Any(s => s.Id == source.Id)) Sources.Add(source); foreach (var p in items) { all.Add(p); Attach(p); }
             BuildFolders(); RefreshView(); Status = $"Added {items.Count:N0} Drive photographs. Originals have not been downloaded.";
         });
     }
@@ -209,9 +240,11 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             Status = $"Saving {imported.Photos.Count:N0} Drive photographs to the project…";
             static string Key(PhotoSource source) => Uri.IsWellFormedUriString(source.Location, UriKind.Absolute) ? GoogleDriveService.ParseLink(source.Location).Id : source.Location;
             var source = Sources.FirstOrDefault(s => s.Kind.StartsWith("drive", StringComparison.Ordinal) && Key(s) == Key(imported.Source)) ?? imported.Source;
+            foreach (var photo in imported.Photos) photo.SourceId = source.Id;
+            var included = await store!.FilterIncludedAsync(imported.Photos, ct);
             var existing = all.Where(p => p.DriveId is not null).GroupBy(p => p.DriveId!).ToDictionary(g => g.Key, g => g.First(), StringComparer.Ordinal);
             var added = new List<Photo>(); var updated = new List<Photo>();
-            foreach (var photo in imported.Photos)
+            foreach (var photo in included)
             {
                 if (existing.TryGetValue(photo.DriveId!, out var old))
                 { old.ThumbnailUrl = photo.ThumbnailUrl; old.ResourceKey = photo.ResourceKey ?? old.ResourceKey; updated.Add(old); continue; }
@@ -275,10 +308,9 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         nameof(Photo.IsSelected) => filter is "Selected" or "Unselected" || Sort == "Selection order",
         nameof(Photo.IsFavourite) => filter == "Favourites",
-        nameof(Photo.IsRejected) => filter == "Rejected",
-        nameof(Photo.Rating) => filter == "4+ stars" || Sort == "Rating",
+        nameof(Photo.Rating) => filter.Contains("stars", StringComparison.Ordinal) || Sort == "Rating",
         nameof(Photo.Category) => CurrentCategory is not null || Sort == "Category" || !string.IsNullOrWhiteSpace(Search),
-        nameof(Photo.Tags) => !string.IsNullOrWhiteSpace(Search),
+        nameof(Photo.Tags) => true,
         nameof(Photo.SelectionOrder) => Sort == "Selection order",
         nameof(Photo.BestShotOverride) => true,
         _ => false
@@ -307,6 +339,25 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             catch (Exception e) { foreach (var p in pending) dirty.Add(p); SaveStatus = "Save failed"; Status = $"Could not save: {e.Message}. Check free space and permissions."; }
         }
         finally { saveGate.Release(); }
+    }
+
+    public async Task SaveProjectCopyAsync(string path, bool overwrite = false)
+    {
+        await FlushAsync();
+        if (store is null || dirty.Count > 0) throw new IOException("Save pending reviews before creating a project copy.");
+        string destination = Path.GetFullPath(path);
+        if (!Path.GetExtension(destination).Equals(".albumproject", StringComparison.OrdinalIgnoreCase)) throw new IOException("Use the .albumproject extension for a transferable project copy.");
+        if (destination.Equals(store.FilePath, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)) throw new IOException("Choose a different path for the project copy; the current project is already autosaved.");
+        ExportService.RejectSourceDestination(destination, all);
+        string temporary = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
+            await Task.Run(() => store.BackupAsync(temporary));
+            File.Move(temporary, destination, overwrite);
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+        Preferences.Remember(destination); Status = "Saved transferable project copy to " + destination;
     }
 
     public async Task SaveAsAsync(string path)
@@ -347,6 +398,17 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         if (selected.Length == 0 && Current is not null) selected = [Current];
         Bulk(selected, p => p.Category = category); Status = $"Assigned “{category}” to {selected.Length:N0} photographs.";
     }
+    public int ChangeCategory(string name, string? replacement)
+    {
+        name = PhotoLabels.Category(name); string next = PhotoLabels.Category(replacement); if (replacement is not null && next.Length == 0) throw new ArgumentException("Type a category name.");
+        var affected = all.Where(p => p.Category == name).ToArray(); var current = Current; bool filtered = CurrentCategory == name;
+        if (filtered) CurrentCategory = null;
+        Bulk(affected, p => p.Category = next);
+        if (filtered && next.Length > 0) CurrentCategory = next;
+        if (CategoryInput == name) CategoryInput = next;
+        if (current is not null && Visible.Contains(current)) Current = current;
+        Status = $"Category updated on {affected.Length:N0} photographs."; return affected.Length;
+    }
 
     public void Navigate(int delta)
     {
@@ -355,7 +417,26 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         Current = Visible[Math.Clamp(index + delta, 0, Visible.Count - 1)];
     }
     public void ToggleCurrent() { if (Current is not null) Current.IsSelected = !Current.IsSelected; }
-    public void ClearFolder() { CurrentFolder = null; CurrentCategory = null; RefreshView(); }
+    public void ClearFolder() { CurrentFolder = null; CurrentCategory = null; TagFilter = null; RefreshView(); }
+    public async Task<string> RemoveFolderAsync(PhotoFolderScope scope)
+    {
+        if (Busy || store is null) throw new InvalidOperationException("Finish the current task before removing a folder.");
+        Busy = true;
+        try
+        {
+            await FlushAsync(); if (dirty.Count > 0) throw new IOException("Save the pending review changes before removing a folder.");
+            previewRequest?.Cancel(); string backup = await store.RemoveFolderAsync(scope);
+            var removed = all.Where(scope.Contains).ToArray();
+            foreach (var photo in removed) { photo.PropertyChanged -= PhotoChanged; all.Remove(photo); last.Remove(photo.Id); dirty.Remove(photo); }
+            undo.Clear(); redo.Clear(); Drive.ClearPreviewCache();
+            if (scope.RelativePath.Length == 0) { var source = Sources.FirstOrDefault(s => s.Id == scope.SourceId); if (source is not null) Sources.Remove(source); }
+            CurrentFolder = scope.RelativePath.Length == 0 ? null : Folders.FirstOrDefault(f => f.SourceId == scope.SourceId && f.RelativePath.Length == 0);
+            CurrentCategory = null; BuildFolders(); RefreshView();
+            Status = $"Removed {removed.Length:N0} photographs from this project. Originals are unchanged. Backup: {backup}";
+            return backup;
+        }
+        finally { Busy = false; }
+    }
 
     public async Task PersistAnalysisAsync()
     {
@@ -408,18 +489,37 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     }
     public void RefreshView()
     {
+        var tagNames = PhotoTags.Names(all); string? selectedTag = TagFilter;
+        updatingTags = true;
+        try
+        {
+            for (int i = 0; i < tagNames.Count; i++)
+            {
+                if (i < Tags.Count && Tags[i] == tagNames[i]) continue;
+                int old = Tags.IndexOf(tagNames[i]); if (old >= 0) Tags.Move(old, i); else Tags.Insert(i, tagNames[i]);
+            }
+            while (Tags.Count > tagNames.Count) Tags.RemoveAt(Tags.Count - 1);
+            TagFilter = selectedTag is null ? null : Tags.FirstOrDefault(t => PhotoTags.Key(t) == PhotoTags.Key(selectedTag));
+        }
+        finally { updatingTags = false; }
+        OnPropertyChanged(nameof(HasTags));
         var markers = ThumbnailStatus.Calculate(all); duplicateIds = markers.Duplicates; bestChoiceIds = markers.BestChoices;
         IEnumerable<Photo> query = all;
+        if (TagFilter is not null) query = query.Where(p => PhotoTags.Contains(p, TagFilter));
         if (CurrentFolder is { } folder) query = query.Where(new PhotoFolderScope(folder.SourceId, folder.RelativePath).Contains);
-        if (CurrentCategory is not null) query = query.Where(p => p.Category == CurrentCategory);
+        if (CurrentCategory is not null) query = query.Where(p => PhotoTags.Key(p.Category) == PhotoTags.Key(CurrentCategory));
         if (!string.IsNullOrWhiteSpace(Search)) query = query.Where(p => $"{p.RelativePath} {p.Category} {p.Tags} {p.Camera}".Contains(Search, StringComparison.OrdinalIgnoreCase));
         query = filter switch
         {
             "Selected" => query.Where(p => p.IsSelected),
             "Unselected" => query.Where(p => !p.IsSelected),
             "Favourites" => query.Where(p => p.IsFavourite),
-            "Rejected" => query.Where(p => p.IsRejected),
+            "Rejected" => query.Where(p => !p.IsSelected),
+            "1+ stars" => query.Where(p => p.Rating >= 1),
+            "2+ stars" => query.Where(p => p.Rating >= 2),
+            "3+ stars" => query.Where(p => p.Rating >= 3),
             "4+ stars" => query.Where(p => p.Rating >= 4),
+            "5 stars" => query.Where(p => p.Rating == 5),
             "Duplicates" => query.Where(p => p.DuplicateGroup is not null),
             "Similar groups" => query.Where(p => p.SimilarGroup is not null),
             _ => query
@@ -487,7 +587,8 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         PreviewStatus = "Loading preview…";
         try
         {
-            if (p.DriveId is not null && !Drive.HasCachedPreview(p))
+            int edge = PreviewEdge;
+            if (p.DriveId is not null && !Drive.HasCachedPreview(p, edge))
             {
                 try
                 {
@@ -497,10 +598,10 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                 }
                 catch (Exception e) when (e is not OperationCanceledException) { /* Original download can still succeed without a thumbnail. */ }
             }
-            byte[] bytes = p.DriveId is null ? await Images.ThumbnailAsync(p, 1600, ct) : await Drive.PreviewAsync(p, Images, ct);
+            byte[] bytes = p.DriveId is null ? await Images.PreviewAsync(p, edge, ct) : await Drive.PreviewAsync(p, Images, ct, edge);
             ct.ThrowIfCancellationRequested(); var bitmap = new Bitmap(new MemoryStream(bytes));
             var previous = Preview; Preview = bitmap; PreviewChanged?.Invoke(); previous?.Dispose();
-            PreviewStatus = p.Summary;
+            PreviewStatus = p.Summary + (Preferences.HdPreview ? " · HD preview" : " · Standard preview");
             PrefetchAdjacent();
             if (p.DriveId is not null && Current == p)
             {
@@ -515,7 +616,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
                     if (codec is not null) { p.Width = codec.Info.Width; p.Height = codec.Info.Height; }
                     LocalPhotoSource.ReadMetadata(p);
                 }, ct);
-                if (Current == p) { PreviewStatus = p.Summary; OnPropertyChanged(nameof(Current)); }
+                if (Current == p) { PreviewStatus = p.Summary + (Preferences.HdPreview ? " · HD preview" : " · Standard preview"); OnPropertyChanged(nameof(Current)); }
             }
         }
         catch (OperationCanceledException) { }
@@ -538,7 +639,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         var groups = await Task.Run(() => new DuplicateFinder().FindAsync(all, new Progress<ExportProgress>(p => Status = $"Hashing {p.Completed}/{p.Total}: {p.File}"), ct, Drive), ct);
         foreach (var p in all) dirty.Add(p); await FlushAsync();
         RefreshView();
-        Status = $"{groups.Count:N0} exact duplicate groups. Duplicate thumbnails are marked. No files changed.";
+        Status = $"{groups.Count:N0} identical-copy groups. One Best choice is marked per group. No files changed.";
     });
 
     public async ValueTask DisposeAsync()

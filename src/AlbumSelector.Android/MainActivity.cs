@@ -48,6 +48,11 @@ public class MainActivity : AvaloniaMainActivity
                 power?.CurrentThermalStatus >= ThermalStatus.Severe, memory.LowMemory);
         };
     }
+    protected override void OnDestroy()
+    {
+        if (IsFinishing) AlbumSelector.Services.AppPaths.ClearCachedImages();
+        base.OnDestroy();
+    }
     protected override void OnPause()
     {
         MobileApp.Workspace.Suspend();

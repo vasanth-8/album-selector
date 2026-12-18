@@ -6,7 +6,7 @@ $directoryPath = (Resolve-Path -LiteralPath $Directory).Path
 $packages = @()
 foreach ($file in Get-ChildItem -LiteralPath $directoryPath -File | Sort-Object Name) {
     if ($file.Extension -notin @('.exe','.zip','.dmg','.AppImage','.deb','.rpm','.apk','.aab','.ipa','.gz')) { continue }
-    if ($file.Name -notmatch ('^AlbumSelector-(Windows|macOS|Linux|Android|iOS|Source)(?:-(x64|arm64|amd64|universal))?-v' + [regex]::Escape($version.version))) { throw "Unversioned or mismatched package: $($file.Name)" }
+    if ($file.Name -notmatch ('^AlbumSelector-(Windows|macOS|Linux|Android|iOS|Source)(?:-(x64|arm64|amd64|universal))?-v' + [regex]::Escape($version.version) + '(?=[.-])')) { throw "Unversioned or mismatched package: $($file.Name)" }
     $platform = $Matches[1]; $architecture = $Matches[2]; if (!$architecture) { $architecture = if ($platform -eq 'Source') { 'any' } else { 'arm64' } }
     if ($architecture -eq 'amd64') { $architecture = 'x64' }
     $minimum = switch ($platform) { Windows {'Windows 10 22H2 (unvalidated minimum)'} macOS {'macOS 14 (unvalidated)'} Linux {'glibc 2.35 (unvalidated)'} Android {'Android 12 / API 31'} iOS {'iOS 18 (unvalidated)'} default {'n/a'} }
@@ -19,10 +19,11 @@ foreach ($file in Get-ChildItem -LiteralPath $directoryPath -File | Sort-Object 
 if (!$packages.Count) { throw 'No versioned release packages found.' }
 $commit = & git -C $root rev-parse HEAD 2>$null
 if ($LASTEXITCODE -ne 0) { $commit = 'uncommitted' }
-@{version=$version.version;buildNumber=$version.buildNumber;commit=$commit;channel=$version.channel;packages=$packages} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directoryPath 'release-manifest.json') -Encoding UTF8
+$dirty = @(& git -C $root status --porcelain).Count -gt 0
+@{version=$version.version;buildNumber=$version.buildNumber;commit=$commit;workingTreeDirty=$dirty;channel=$version.channel;packages=$packages} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directoryPath 'release-manifest.json') -Encoding UTF8
 $notes = Get-Content -LiteralPath (Join-Path $root 'docs/RELEASE_NOTES.md') -Raw
 $notes = [regex]::Replace($notes, '^# Album Selector[^\r\n]*', "# Album Selector $($version.version) — $($version.channel)")
-$notes += "`n`n## Generated package inventory`n`nBuild $($version.buildNumber); source commit $commit. Draft review required.`n`n| Package | Bytes | Signing |`n|---|---:|---|`n"
+$notes += "`n`n## Generated package inventory`n`nBuild $($version.buildNumber); source commit $commit. Published only after workflow validation.`n`n| Package | Bytes | Signing |`n|---|---:|---|`n"
 foreach ($package in $packages) { $notes += "| $($package.filename) | $($package.size) | $($package.signing) |`n" }
 $notes | Set-Content -LiteralPath (Join-Path $directoryPath 'RELEASE_NOTES.md') -Encoding UTF8
 $lines = Get-ChildItem -LiteralPath $directoryPath -File -Recurse | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object FullName | ForEach-Object {

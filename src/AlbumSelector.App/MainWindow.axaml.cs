@@ -2,6 +2,7 @@ using AlbumSelector.Core;
 using AlbumSelector.Services;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -9,13 +10,23 @@ using Avalonia.Markup.Xaml;
 using Avalonia.Platform.Storage;
 using Avalonia.Styling;
 using Avalonia.VisualTree;
+using AlbumSelector.ExportUI;
 
 namespace AlbumSelector.App;
 
-public partial class MainWindow : Window
+public partial class MainWindow : ScreenAwareWindow
 {
+    // Normal layouts keep independent scrolling. Tiny logical work areas get a bounded,
+    // scrollable workspace so the header/details stay reachable without unbounded gallery measure.
+    protected override bool ScrollWindowContent => Math.Min(Width, ClientSize.Width > 0 ? ClientSize.Width : Width) < 1040 || Math.Min(Height, ClientSize.Height > 0 ? ClientSize.Height : Height) < 640;
+    // A restored oversized window can overlap a second monitor more than its launch monitor.
+    // Keep it on the monitor containing its title-bar origin instead of choosing by overlap area.
+    protected override Avalonia.Platform.Screen? TargetScreen() => IsInitialPlacement && WindowState == WindowState.Normal
+        ? Screens.ScreenFromPoint(Position) ?? base.TargetScreen()
+        : base.TargetScreen();
     public MainViewModel ViewModel { get; }
     private bool closing;
+    private bool closeInProgress;
     private ViewerWindow? viewer;
     private bool currentScrollQueued;
     private bool focusCurrentPhoto;
@@ -27,6 +38,12 @@ public partial class MainWindow : Window
         Width = Math.Clamp(ViewModel.Preferences.Width, 1040, 2400); Height = Math.Clamp(ViewModel.Preferences.Height, 640, 1600);
         ApplyTheme(ViewModel.Preferences.Theme);
         AddHandler(KeyDownEvent, OnKeyDown, RoutingStrategies.Tunnel);
+        this.FindControl<ListBox>("SourceFolders")!.AddHandler(PointerPressedEvent, (_, e) =>
+        {
+            if (!e.GetCurrentPoint(this).Properties.IsRightButtonPressed || e.Source is not Control control) return;
+            var item = control as ListBoxItem ?? control.FindAncestorOfType<ListBoxItem>();
+            if (item?.DataContext is FolderItem folder) ViewModel.CurrentFolder = folder;
+        }, RoutingStrategies.Tunnel);
         ViewModel.PropertyChanged += CurrentPhotoChanged;
         ViewModel.ViewRefreshed += QueueCurrentIntoView;
         Closed += (_, _) => { ViewModel.PropertyChanged -= CurrentPhotoChanged; ViewModel.ViewRefreshed -= QueueCurrentIntoView; };
@@ -34,20 +51,97 @@ public partial class MainWindow : Window
         {
             if (closing) return;
             e.Cancel = true;
-            if (ViewModel.Busy) { ViewModel.Status = "Cancel or finish the background task before closing."; return; }
-            ViewModel.Preferences.Width = Width; ViewModel.Preferences.Height = Height;
-            await ViewModel.FlushAsync();
-            if (ViewModel.SaveStatus == "Save failed") return;
-            await ViewModel.DisposeAsync(); closing = true; Close();
+            if (closeInProgress) return;
+            closeInProgress = true;
+            try
+            {
+                if (ViewModel.Busy) { ViewModel.Status = "Cancel or finish the background task before closing."; return; }
+                ViewModel.Preferences.Width = Width; ViewModel.Preferences.Height = Height;
+                await ViewModel.FlushAsync();
+                if (ViewModel.SaveStatus == "Save failed") return;
+                // Application-exit prompts belong to the desktop host, not embedded/design windows.
+                if (Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime && ViewModel.All.Count > 0 && ViewModel.Preferences.PromptForProjectCopyOnExit && !await ConfirmProjectCopyBeforeCloseAsync()) return;
+                await ViewModel.DisposeAsync(); closing = true; Close();
+            }
+            finally { closeInProgress = false; }
         };
         Opened += async (_, _) =>
         {
             string? path = Environment.GetCommandLineArgs().Skip(1).FirstOrDefault(x => x.EndsWith(".albumproject", StringComparison.OrdinalIgnoreCase));
             if (path is not null) await Guard(() => ViewModel.OpenProjectAsync(path));
             QueueCurrentIntoView();
+            if (!Environment.GetCommandLineArgs().Contains("--smoke-test") && Application.Current?.ApplicationLifetime is IClassicDesktopStyleApplicationLifetime)
+                _ = CheckStartupUpdateAsync();
             if (Environment.GetCommandLineArgs().Contains("--smoke-test"))
             {
-                await Task.Delay(1500); File.WriteAllText(Path.Combine(AppPaths.Data, "smoke-test.txt"), $"Launched {DateTime.UtcNow:O}"); Close();
+                await Task.Delay(1500);
+                var samples = new List<object>(); var outcomes = new List<bool>();
+                void Capture(string phase)
+                {
+                    var screen = TargetScreen(); var actual = WindowState == WindowState.Maximized && DesktopWindowGeometry.TryReadVisibleFrame(this, out var visible) ? visible : DesktopWindowGeometry.ReadFrame(this);
+                    bool contained = screen is not null && DesktopWindowGeometry.IsContained(screen.WorkingArea, actual);
+                    bool fills = screen is not null && DesktopWindowGeometry.FillsArea(screen.WorkingArea, actual);
+                    bool expectsMaximized = phase.StartsWith("maximized", StringComparison.Ordinal);
+                    outcomes.Add(contained && (!expectsMaximized || (WindowState == WindowState.Maximized && fills)));
+                    samples.Add(new
+                    {
+                        phase,
+                        withinWorkingArea = contained,
+                        fillsWorkingArea = fills,
+                        windowState = WindowState.ToString(),
+                        placementAdjustments = PlacementAdjustmentCount,
+                        native = DesktopWindowGeometry.TryReadNativeFrame(this, out _),
+                        frame = new { actual.X, actual.Y, actual.Width, actual.Height },
+                        workingArea = screen?.WorkingArea.ToString(),
+                        scaling = DesktopScaling,
+                        renderScaling = RenderScaling
+                    });
+                }
+                Capture("startup");
+                if (Environment.GetCommandLineArgs().Contains("--exercise-restoration"))
+                {
+                    var startingScreen = TargetScreen();
+                    WindowState = WindowState.Maximized; await Task.Delay(350); Capture("maximized");
+                    WindowState = WindowState.Normal; await Task.Delay(600); Capture("restored-from-maximized");
+                    WindowState = WindowState.Minimized; await Task.Delay(250);
+                    WindowState = WindowState.Normal; await Task.Delay(600); Capture("restored-from-minimized");
+                    foreach (var other in Screens.All.Where(s => !ReferenceEquals(s, startingScreen)).ToArray())
+                    {
+                        Position = new PixelPoint(other.WorkingArea.X + 64, other.WorkingArea.Y + 64);
+                        await Task.Delay(500); Capture("restored-on-other-monitor");
+                        WindowState = WindowState.Maximized; await Task.Delay(400); Capture("maximized");
+                        WindowState = WindowState.Normal; await Task.Delay(600); Capture("restored-from-maximized-on-other-monitor");
+                        WindowState = WindowState.Maximized; await Task.Delay(300);
+                        Position = new PixelPoint(startingScreen!.WorkingArea.X + 64, startingScreen.WorkingArea.Y + 64);
+                        await Task.Delay(700); Capture("maximized-transfer-back");
+                        Position = new PixelPoint(other.WorkingArea.X + 64, other.WorkingArea.Y + 64);
+                        await Task.Delay(700); Capture("maximized-transfer-other");
+                        WindowState = WindowState.Normal; await Task.Delay(600);
+                        int beforeMovement = PlacementAdjustmentCount;
+                        var origin = new PixelPoint(startingScreen.WorkingArea.X + 64, startingScreen.WorkingArea.Y + 64);
+                        var destination = new PixelPoint(other.WorkingArea.X + 64, other.WorkingArea.Y + 64);
+                        for (int step = 0; step <= 30; step++)
+                        {
+                            Position = new PixelPoint(origin.X + (destination.X - origin.X) * step / 30, origin.Y + (destination.Y - origin.Y) * step / 30);
+                            await Task.Delay(25);
+                        }
+                        int duringMovement = PlacementAdjustmentCount - beforeMovement;
+                        await Task.Delay(800); Capture("settled-after-continuous-transfer");
+                        samples.Add(new { phase = "movement-stability", adjustmentsDuringMovement = duringMovement });
+                    }
+                }
+                await File.WriteAllTextAsync(Path.Combine(AppPaths.Data, "startup-window-bounds.json"), System.Text.Json.JsonSerializer.Serialize(new
+                {
+                    capturedUtc = DateTime.UtcNow,
+                    withinWorkingArea = outcomes.All(x => x),
+                    monitorCount = Screens.All.Count,
+                    scaling = DesktopScaling,
+                    samples,
+                    monitors = Screens.All.Select(s => new { workingArea = s.WorkingArea.ToString(), scaling = s.Scaling }).ToArray()
+                }, new System.Text.Json.JsonSerializerOptions { WriteIndented = true }));
+                File.WriteAllText(Path.Combine(AppPaths.Data, "smoke-test.txt"), $"Launched {DateTime.UtcNow:O}");
+                if (Environment.GetCommandLineArgs().Contains("--exercise-close-prompt")) { await ExerciseProjectCloseAsync(); return; }
+                Close();
             }
             if (Environment.GetCommandLineArgs().Contains("--benchmark-startup"))
             {
@@ -132,6 +226,16 @@ public partial class MainWindow : Window
     private async void RefreshSources(object? sender, RoutedEventArgs e) => await Guard(async () =>
     { await ViewModel.RefreshSourcesAsync(); });
     private void ClearFolderFilter(object? sender, RoutedEventArgs e) => ViewModel.ClearFolder();
+    private void ClearTagFilter(object? sender, RoutedEventArgs e) => ViewModel.TagFilter = null;
+    private void ClearSearch(object? sender, RoutedEventArgs e) { ViewModel.Search = ""; ViewModel.RefreshView(); this.FindControl<TextBox>("SearchBox")?.Focus(); }
+    private async void RemoveFolder(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        e.Handled = true;
+        if (sender is Button { DataContext: FolderItem clicked }) ViewModel.CurrentFolder = clicked;
+        if (ViewModel.CurrentFolder is not { } folder) { ViewModel.Status = "Choose a source or folder in Sources & folders first."; return; }
+        var scope = new PhotoFolderScope(folder.SourceId, folder.RelativePath); var photos = ViewModel.All.Where(scope.Contains).ToArray();
+        if (await ProjectFolderDialogs.ConfirmRemovalAsync(this, ViewModel.ViewScope, photos.Length, photos.Count(p => p.IsSelected))) await ViewModel.RemoveFolderAsync(scope);
+    });
     private void FilterChanged(object? sender, SelectionChangedEventArgs e)
     { if (sender is ComboBox { SelectedItem: string filter }) ViewModel.SetFilterCommand.Execute(filter); }
     private void SmallerTiles(object? sender, RoutedEventArgs e) => ViewModel.Columns = Math.Min(6, ViewModel.Columns + 1);
@@ -148,6 +252,43 @@ public partial class MainWindow : Window
     {
         if (!ViewModel.All.Any(p => p.IsSelected)) { ViewModel.Status = "Select photographs using the Keep checkboxes or Space before exporting."; return; }
         await new ExportWindow(ViewModel).ShowDialog(this);
+    }
+    private async Task ExerciseProjectCloseAsync()
+    {
+        async Task<Button> WaitButton(string name)
+        {
+            for (int i = 0; i < 200; i++)
+            {
+                var button = OwnedWindows.SelectMany(w => w.GetVisualDescendants().OfType<Button>()).FirstOrDefault(b => b.Name == name);
+                if (button is not null) return button;
+                await Task.Delay(10);
+            }
+            throw new InvalidOperationException("Native close prompt did not expose " + name);
+        }
+        Close();
+        (await WaitButton("CancelProjectClose")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        await Task.Delay(100);
+        bool cancelled = IsVisible && !closing;
+        Closed += (_, _) => File.WriteAllText(Path.Combine(AppPaths.Data, "close-prompt-report.json"), System.Text.Json.JsonSerializer.Serialize(new { CancelPreventedClose = cancelled, CloseAutosavedClosedWindow = true, Photos = ViewModel.All.Count }));
+        Close();
+        (await WaitButton("CloseAutosavedProject")).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+    }
+    public async Task<bool> ConfirmProjectCopyBeforeCloseAsync()
+    {
+        try
+        {
+            var choice = await ProjectCloseDialog.ShowAsync(this, ViewModel.ProjectTitle);
+            if (choice == ProjectCloseChoice.Cancel) return false;
+            if (choice == ProjectCloseChoice.CloseAutosaved) return true;
+            var file = await StorageProvider.SaveFilePickerAsync(new() { Title = "Save transferable project copy", SuggestedFileName = ViewModel.ProjectTitle + " - copy.albumproject", DefaultExtension = "albumproject", FileTypeChoices = [Projects], ShowOverwritePrompt = true });
+            if (file is null) return false;
+            using (file)
+            {
+                if (file.TryGetLocalPath() is not { } path) { ViewModel.Status = "Choose a local folder for the project copy."; return false; }
+                await ViewModel.SaveProjectCopyAsync(path, overwrite: File.Exists(path)); return true;
+            }
+        }
+        catch (Exception ex) { ViewModel.Status = "Project copy could not be saved: " + ex.Message; return false; }
     }
     private async void RecentProjects(object? sender, RoutedEventArgs e)
     {
@@ -197,6 +338,26 @@ public partial class MainWindow : Window
         else if (input is not ("root" or "sharedWithMe")) throw new FormatException("Use a Drive folder link, root or sharedWithMe.");
         await ViewModel.AddDriveAsync(id, input == "root" ? "My Drive" : input == "sharedWithMe" ? "Shared with me" : "Drive folder");
     });
+    private BestShotAnalysis? lastAnalysis;
+    private Photo[] lastAnalysedPhotos = [];
+    public void DisplayAnalysisResults(BestShotAnalysis result)
+    {
+        lastAnalysis = result; lastAnalysedPhotos = ViewModel.All.ToArray(); ViewModel.RefreshView();
+        ViewModel.Status = $"{result.Groups.Count} groups · {result.Standalone.Count} standalone assessments · {result.Failures.Count} unavailable. Best choices marked on gallery thumbnails. Selections preserved.";
+    }
+    private void ShowAnalysisMenu(object? sender, RoutedEventArgs e)
+    {
+        if (sender is not Button button) return;
+        var best = new MenuItem { Header = "Mark best choices on thumbnails" }; best.Click += BestShots;
+        var compare = new MenuItem { Header = "Compare analysed photographs" }; compare.Click += ReviewBestShots;
+        button.ContextMenu = new ContextMenu { Items = { best, compare } };
+        button.ContextMenu.Open(button);
+    }
+    private async void ReviewBestShots(object? sender, RoutedEventArgs e) => await Guard(async () =>
+    {
+        if (lastAnalysis is null || lastAnalysedPhotos.Any(p => !ViewModel.All.Contains(p))) { ViewModel.Status = "Run Best Shot Finder for this project first."; return; }
+        await new BestShotWindow(ViewModel, lastAnalysis).ShowDialog(this);
+    });
     private async void BestShots(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
         var settings = new BestShotSettingsWindow(ViewModel.Preferences.BestShot ?? new());
@@ -209,11 +370,12 @@ public partial class MainWindow : Window
             var results = await Task.Run(() => engine.AnalyseDetailedAsync(ViewModel.All.ToArray(), options,
                 new Progress<ExportProgress>(p => ViewModel.Status = $"Analysing {p.Completed}/{p.Total}: {p.File}"), ct, ViewModel.Drive), ct);
             await ViewModel.PersistAnalysisAsync();
-            ViewModel.Status = $"{results.Groups.Count} groups · {results.Standalone.Count} standalone assessments · {results.Failures.Count} unavailable. Selections preserved.";
-            ViewModel.RefreshView();
-            await new BestShotWindow(ViewModel, results).ShowDialog(this);
+            DisplayAnalysisResults(results);
         });
     });
+    private async void ShowImportedFolders(object? sender, RoutedEventArgs e) => await ImportedFoldersView.ShowAsync(this, ViewModel.Sources.ToArray(), ViewModel.CurrentFolder?.SourceId);
+    private async void ManageCategories(object? sender, RoutedEventArgs e) => await Guard(async () =>
+        await CategoryManagerDialog.ShowAsync(this, () => ViewModel.Categories.ToArray(), name => ViewModel.All.Count(p => p.Category == name), async (name, replacement) => { ViewModel.ChangeCategory(name, replacement); await ViewModel.FlushAsync(); }));
     private async void OpenSettings(object? sender, RoutedEventArgs e)
     {
         var window = Dialogs.Create("Settings", 700, 600);
@@ -227,31 +389,13 @@ public partial class MainWindow : Window
         var theme = new ComboBox { ItemsSource = new[] { "Dark", "Light", "System" }, SelectedItem = ViewModel.Preferences.Theme };
         theme.SelectionChanged += (_, _) => { if (theme.SelectedItem is string t) { ViewModel.Preferences.Theme = t; ApplyTheme(t); } };
         var workers = new NumericUpDown { Minimum = 1, Maximum = 8, Value = ViewModel.Preferences.Workers };
+        var hd = new CheckBox { Name = "HdPreviewSetting", Content = "HD photo previews", IsChecked = ViewModel.Preferences.HdPreview };
+        hd.IsCheckedChanged += (_, _) => ViewModel.SetHdPreview(hd.IsChecked == true);
+        var projectPrompt = new CheckBox { Name = "ProjectCopyOnExitSetting", Content = "Ask to save a project copy when closing", IsChecked = ViewModel.Preferences.PromptForProjectCopyOnExit };
+        projectPrompt.IsCheckedChanged += (_, _) => ViewModel.Preferences.PromptForProjectCopyOnExit = projectPrompt.IsChecked == true;
         var clear = new Button { Content = "Clear disposable thumbnail cache" };
-        var repository = new TextBox { Text = ViewModel.Preferences.UpdateRepository, PlaceholderText = "GitHub owner/repository (optional)" };
-        var beta = new CheckBox { Content = "Include beta releases", IsChecked = ViewModel.Preferences.BetaUpdates };
-        var update = new Button { Content = "Check for updates manually" };
-        var updateStatus = new TextBlock { TextWrapping = Avalonia.Media.TextWrapping.Wrap };
-        var openRelease = new Button { Content = "Open release notes and downloads", IsVisible = false };
-        Uri? releaseUri = null;
-        openRelease.Click += async (_, _) => { if (releaseUri is not null) await Launcher.LaunchUriAsync(releaseUri); };
-        update.Click += async (_, _) => await Guard(async () =>
-        {
-            update.IsEnabled = false;
-            try
-            {
-                using var client = new System.Net.Http.HttpClient { Timeout = TimeSpan.FromSeconds(15) };
-                string platform = OperatingSystem.IsWindows() ? "Windows" : OperatingSystem.IsMacOS() ? "macOS" : "Linux";
-                string architecture = System.Runtime.InteropServices.RuntimeInformation.ProcessArchitecture.ToString().ToLowerInvariant();
-                string package = platform == "Windows" ? "exe" : platform == "macOS" ? "dmg" : "deb";
-                string current = System.Reflection.CustomAttributeExtensions.GetCustomAttribute<System.Reflection.AssemblyInformationalVersionAttribute>(typeof(App).Assembly)?.InformationalVersion?.Split('+')[0]
-                    ?? typeof(App).Assembly.GetName().Version?.ToString(3) ?? "0.0.0";
-                var available = await new ReleaseUpdateService(client, repository.Text?.Trim() ?? "").CheckAsync(current, platform, architecture, package, beta.IsChecked == true);
-                releaseUri = available?.Notes; openRelease.IsVisible = available is not null;
-                updateStatus.Text = available is null ? $"Current version {current}. No compatible newer published package found." : $"Version {available.Version} available. Signing: {available.Metadata.Signing}. Review the release before downloading.";
-            }
-            finally { update.IsEnabled = true; }
-        });
+        var updates = new Button { Name = "AppUpdatesSetting", Content = "App updates · Check or install" };
+        updates.Click += async (_, _) => await UpdatesView.ShowAsync(window);
         clear.Click += (_, _) => { ViewModel.Images.TrimDiskCache(0); ViewModel.Status = "Thumbnail cache cleared. Visible thumbnails will rebuild as needed."; };
         var disconnect = new Button { Content = "Disconnect Google Drive" };
         disconnect.Click += async (_, _) => { await ViewModel.Drive.DisconnectAsync(); ViewModel.Status = "Google credentials removed from this device."; };
@@ -272,7 +416,7 @@ public partial class MainWindow : Window
             }
         };
         var close = new Button { Content = "Save settings", Classes = { "accent" } };
-        close.Click += (_, _) => { ViewModel.Preferences.UpdateRepository = repository.Text?.Trim() ?? ""; ViewModel.Preferences.BetaUpdates = beta.IsChecked == true; ViewModel.Preferences.Workers = (int)(workers.Value ?? 2); ViewModel.Preferences.Save(); ViewModel.RefreshView(); window.Close(); };
+        close.Click += (_, _) => { ViewModel.Preferences.Workers = (int)(workers.Value ?? 2); ViewModel.Preferences.Save(); ViewModel.RefreshView(); window.Close(); };
         window.Content = new ScrollViewer
         {
             Content = new StackPanel
@@ -282,12 +426,25 @@ public partial class MainWindow : Window
                 Children =
         { new TextBlock { Text = "Settings", FontSize = 24 }, new TextBlock { Text = "Album Selector " + version, FontSize = 12, Opacity = .65 },
             new TextBlock { Text = "Appearance", FontSize = 20 }, theme, new TextBlock { Text = "Thumbnail workers (applies on next launch)" }, workers,
-            clear, disconnect, backup, relocate,
-            new TextBlock { Text = "Optional updates · GitHub Releases" }, repository, beta, update, updateStatus, openRelease,
+            hd, new TextBlock { Text = "HD: original-derived previews up to 4,096 pixels. Turn off for 1,280-pixel previews with lower memory use. Previews load on demand; Drive thumbnails are shown only while the sharper image loads.", FontSize = 12, TextWrapping = Avalonia.Media.TextWrapping.Wrap }, clear, projectPrompt, disconnect, backup, relocate,
+            updates,
             technical, close }
             }
         };
         await window.ShowDialog(this);
+    }
+    private async void AppUpdatesClick(object? sender, RoutedEventArgs e) => await UpdatesView.ShowAsync(this);
+    private async Task CheckStartupUpdateAsync()
+    {
+        try
+        {
+            var preferences = UpdatePreferences.Load();
+            if (!File.Exists(Path.Combine(AppPaths.Data, "updates.json")) && !string.IsNullOrWhiteSpace(ViewModel.Preferences.UpdateRepository))
+            { preferences.Repository = ViewModel.Preferences.UpdateRepository; preferences.IncludePrereleases = ViewModel.Preferences.BetaUpdates; preferences.Save(); }
+            var available = await UpdatePreferences.CheckAtStartupAsync();
+            if (available is not null) { var button = this.FindControl<Button>("AppUpdateButton")!; button.Content = "Update " + available.Version; button.IsVisible = true; }
+        }
+        catch (Exception e) when (e is HttpRequestException or IOException or ArgumentException or TaskCanceledException or System.Text.Json.JsonException) { /* Manual update checks explain errors; startup stays usable offline. */ }
     }
     private void ApplyTheme(string theme) => Application.Current!.RequestedThemeVariant = theme switch { "Light" => ThemeVariant.Light, "Dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
     private async void OpenHelp(object? sender, RoutedEventArgs e) => await new HelpWindow().ShowDialog(this);
@@ -318,7 +475,7 @@ public partial class MainWindow : Window
                 case Key.Space: ViewModel.ToggleCurrent(); break;
                 case Key.Enter: OpenViewer(); break;
                 case Key.F: if (ViewModel.Current is { } f) f.IsFavourite = !f.IsFavourite; break;
-                case Key.X: if (ViewModel.Current is { } x) x.IsRejected = !x.IsRejected; break;
+                case Key.X: if (ViewModel.Current is { } x) x.IsSelected = false; break;
                 case Key.P: if (ViewModel.Current is { } p) p.IsSelected = true; break;
                 case >= Key.D0 and <= Key.D5: if (ViewModel.Current is { } r) r.Rating = e.Key - Key.D0; break;
                 case Key.F5: RefreshSources(null, e); break;

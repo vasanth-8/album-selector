@@ -28,7 +28,7 @@ public class DriveTests
             await store.InitialiseAsync(); await store.AddSourceAsync(source);
             await store.UpsertPhotosAsync(Enumerable.Range(0, 5).Select(i => new Photo { Id = $"neighbor{i}", DriveId = $"id{i}", SourceId = source.Id, RelativePath = $"{i}.jpg", ThumbnailUrl = "https://images.googleusercontent.com/thumbnail" }));
         }
-        var drive = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" }; var vm = new MainViewModel(drive: drive);
+        var drive = new GoogleDriveService(client, new NoCredentials()) { PublicApiKey = "test-key" }; var vm = new MainViewModel(new UserPreferences { HdPreview = false }, drive);
         try
         {
             await vm.OpenProjectAsync(project); vm.Current = vm.Visible[2];
@@ -37,7 +37,7 @@ public class DriveTests
             for (int i = 0; (!drive.HasCachedPreview(vm.Visible[1]) || !drive.HasCachedPreview(vm.Visible[3])) && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
             Assert.Equal(3, downloads.Count); Assert.False(downloads.ContainsKey("id0")); Assert.False(downloads.ContainsKey("id4"));
             vm.Current = vm.Visible[3];
-            for (int i = 0; vm.PreviewStatus != vm.Current.Summary && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            for (int i = 0; !vm.PreviewStatus.StartsWith(vm.Current.Summary) && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
             Assert.Equal(1, downloads["id3"]); Assert.Equal(320, vm.Current.Width);
             vm.SetAdjacentPreloading(false); Assert.True(drive.HasCachedPreview(vm.Current)); Assert.False(drive.HasCachedPreview(vm.Visible[2]));
         }
@@ -81,8 +81,8 @@ public class DriveTests
             for (int i = 0; vm.Preview is null && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
             Assert.NotNull(vm.Preview); Assert.Equal(160, vm.Preview.PixelSize.Width); Assert.Contains("sharper", vm.PreviewStatus);
             finish.SetResult(new(HttpStatusCode.OK) { Content = new ByteArrayContent(original.ToArray()) });
-            for (int i = 0; (vm.Preview?.PixelSize.Width != 1800 || vm.Current.Width != 1800) && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
-            Assert.Equal(1800, vm.Preview!.PixelSize.Width); Assert.Equal(1800, vm.Current.Width); Assert.Equal(1200, vm.Current.Height);
+            for (int i = 0; (vm.Preview?.PixelSize.Width != 1280 || vm.Current.Width != 1800) && i < 200; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Equal(1280, vm.Preview!.PixelSize.Width); Assert.Equal(1800, vm.Current.Width); Assert.Equal(1200, vm.Current.Height);
             Assert.DoesNotContain("0 × 0", vm.PreviewStatus);
         }
         finally { await vm.DisposeAsync(); }
@@ -113,7 +113,7 @@ public class DriveTests
         try
         {
             await vm.OpenProjectAsync(project); Assert.True(drive.IsConnected); var survivor = Assert.Single(vm.All);
-            Assert.True(survivor.IsSelected); Assert.True(survivor.IsFavourite); Assert.Equal(4, survivor.Rating); Assert.Contains("first", survivor.Tags); Assert.Contains("second", survivor.Tags);
+            Assert.True(survivor.IsSelected); Assert.True(survivor.IsFavourite); Assert.Equal(4, survivor.Rating); Assert.Contains("First", survivor.Tags); Assert.Contains("Second", survivor.Tags);
             Assert.Single(Directory.GetFiles(folder.Path, "*.bak"));
             await vm.OpenDriveLinkAsync(link); await vm.OpenDriveLinkAsync(link); await vm.RefreshSourcesAsync();
             Assert.Equal(2, vm.All.Count); Assert.Equal(2, vm.All.Select(p => p.DriveId).Distinct().Count()); Assert.True(survivor.IsSelected);

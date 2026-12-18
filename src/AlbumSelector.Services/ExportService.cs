@@ -19,17 +19,26 @@ public sealed class ExportService
         return "\"" + value.Replace("\"", "\"\"") + "\"";
     }
 
+    public static string ReportCategory(Photo photo, CategoryOptions options)
+    {
+        string category = options.Mode == CategoryMode.Flat
+            ? (!string.IsNullOrWhiteSpace(photo.Category) ? CategoryMapper.Map(photo, new(CategoryMode.Manual)) : CategoryMapper.Map(photo, new(CategoryMode.ParentFolder)))
+            : CategoryMapper.Map(photo, options);
+        if (options.Mode is CategoryMode.Hierarchy or CategoryMode.FirstLevel or CategoryMode.FirstTwoLevels or CategoryMode.Depth or CategoryMode.JoinedFolders && category.Length == 0 && photo.Folder.Length == 0 && photo.SourceId != "mobile-imports" && photo.SourceName != photo.Name)
+            category = CategoryMapper.Map(photo, new(CategoryMode.Source));
+        return category.Length == 0 ? "Uncategorised" : category;
+    }
     private static string[] Values(Photo p, CategoryOptions options) =>
-        [CategoryMapper.Map(p, options), p.Name, p.RelativePath, p.SourceName, p.Size.ToString(CultureInfo.InvariantCulture), p.Rating.ToString(), p.Tags];
+        [ReportCategory(p, options), p.Name, p.RelativePath, p.SourceName, p.Size.ToString(CultureInfo.InvariantCulture), p.Rating.ToString(), p.Tags];
     private static readonly string[] Headers = ["Category", "Filename", "Relative path", "Source", "Bytes", "Rating", "Tags"];
 
     private static string[] ReportHeaders(CategoryOptions options, bool detailed) => detailed ? Headers : options.Mode == CategoryMode.Flat ? ["Filename"] : ["Category", "Filename"];
-    private static string[] ReportValues(Photo photo, CategoryOptions options, bool detailed) => detailed ? Values(photo, options) : options.Mode == CategoryMode.Flat ? [photo.Name] : [CategoryMapper.Map(photo, options), photo.Name];
+    private static string[] ReportValues(Photo photo, CategoryOptions options, bool detailed) => detailed ? Values(photo, options) : options.Mode == CategoryMode.Flat ? [photo.Name] : [ReportCategory(photo, options), photo.Name];
 
-    public async Task FilenameListAsync(string destination, IReadOnlyList<Photo> photos, CategoryOptions options, CancellationToken ct = default, bool includeMetadata = true)
+    public async Task FilenameListAsync(string destination, IReadOnlyList<Photo> photos, CategoryOptions options, CancellationToken ct = default, bool includeMetadata = true, bool overwrite = false)
     {
         RejectSourceDestination(destination, photos);
-        if (File.Exists(destination)) throw new IOException("This output already exists. Choose a new filename.");
+        if (!overwrite && File.Exists(destination)) throw new IOException("This output already exists. Confirm replacement or choose a new filename.");
         string temp = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
         try
         {
@@ -45,7 +54,7 @@ public sealed class ExportService
                         break;
                     }
                     await using (var output = File.Create(temp))
-                        await JsonSerializer.SerializeAsync(output, new { version = 1, exportedUtc = DateTime.UtcNow, photos = photos.Select(p => new { p.Id, p.Name, p.RelativePath, p.SourceName, p.DriveId, p.SelectionOrder, category = CategoryMapper.Map(p, options), p.Rating, p.Tags }) }, cancellationToken: ct);
+                        await JsonSerializer.SerializeAsync(output, new { version = 1, exportedUtc = DateTime.UtcNow, photos = photos.Select(p => new { p.Id, p.Name, p.RelativePath, p.SourceName, p.DriveId, p.SelectionOrder, category = ReportCategory(p, options), p.Rating, p.Tags }) }, cancellationToken: ct);
                     break;
                 case ".csv":
                 case ".txt":
@@ -69,9 +78,31 @@ public sealed class ExportService
                     break;
                 default: throw new NotSupportedException("Choose CSV, TXT, JSON, XLSX or PDF.");
             }
-            File.Move(temp, destination, false);
+            ct.ThrowIfCancellationRequested();
+            File.Move(temp, destination, overwrite);
         }
         finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    public async Task ContactSheetAsync(string destination, IReadOnlyList<Photo> photos, CategoryOptions options, CancellationToken ct = default, bool overwrite = false)
+    {
+        RejectSourceDestination(destination, photos);
+        if (!overwrite && File.Exists(destination)) throw new IOException("This output already exists. Confirm replacement or choose a new filename.");
+        string temp = destination + "." + Guid.NewGuid().ToString("N") + ".partial";
+        try
+        {
+            await Task.Run(() => WritePdf(temp, photos, options, true, ct), ct);
+            ct.ThrowIfCancellationRequested(); File.Move(temp, destination, overwrite);
+        }
+        finally { if (File.Exists(temp)) File.Delete(temp); }
+    }
+
+    // Storage providers may open an existing document without truncating its old bytes.
+    public static async Task ReplaceStreamContentsAsync(Stream input, Stream output, CancellationToken ct = default)
+    {
+        ct.ThrowIfCancellationRequested();
+        if (output.CanSeek) { output.Position = 0; output.SetLength(0); }
+        await input.CopyToAsync(output, ct); await output.FlushAsync(ct);
     }
 
     public static void RejectSourceDestination(string destination, IEnumerable<Photo> photos)
@@ -136,7 +167,7 @@ public sealed class ExportService
             }
             sheets.Append(new Sheet { Id = wb.GetIdOfPart(part), SheetId = ++id, Name = name });
         }
-        var groups = photos.GroupBy(p => CategoryMapper.Map(p, options)).ToArray();
+        var groups = photos.GroupBy(p => options.Mode == CategoryMode.Flat && !includeMetadata ? "" : ReportCategory(p, options)).ToArray();
         if (includeMetadata || options.Mode != CategoryMode.Flat)
             AddSheet("Summary", new[] { new[] { "Category", "Count" } }.Concat(groups.Select(g => new[] { g.Key, g.Count().ToString() })));
         foreach (var group in groups) AddSheet(group.Key, new[] { ReportHeaders(options, includeMetadata) }.Concat(group.Select(p => ReportValues(p, options, includeMetadata))));

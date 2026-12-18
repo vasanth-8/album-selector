@@ -1,6 +1,6 @@
 # Release checklist
 
-- [ ] Full requested application acceptance completed; unresolved mandatory gaps block stable publication.
+- [ ] Release scope and known limitations accurately describe the implemented platform support.
 - [ ] Authoritative version, monotonically increasing build, tag and generated properties agree.
 - [ ] Shared regression, actual platform startup, import, selection, persistence, export and analysis tests pass.
 - [ ] Required native packages exist; inspect their architectures and native dependencies.
@@ -10,6 +10,7 @@
 - [ ] Private files/keys/tokens omitted from Git, source archives and artifacts.
 - [ ] Package sizes, checksums, manifest and platform reports match exact artifacts.
 - [ ] OAuth distributor setup and privacy/store disclosures reviewed.
-- [ ] Draft destination/visibility/assets/release notes inspected by user before public publication.
+- [ ] Repository visibility and publication authorized; exact assets/manifest verified before the workflow publishes its staged draft.
 
-Current build is development. Missing mobile OAuth, complete iOS support, native platform/device validation and original desktop acceptance gaps prevent a stable release.
+
+Follow [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md) in order. Stable channel is the requested distribution channel, not a claim that unfinished iOS/native/provider work is complete. Live publication and old-app upgrades must be verified separately.

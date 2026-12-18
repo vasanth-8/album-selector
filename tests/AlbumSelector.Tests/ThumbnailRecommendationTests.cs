@@ -11,7 +11,7 @@ namespace AlbumSelector.Tests;
 public sealed class ThumbnailRecommendationTests
 {
     [AvaloniaFact]
-    public async Task DuplicateScanMarksActualCopiesInlineWithoutChangingViewOrSelection()
+    public async Task LegacyDuplicateScanShowsOneBestChoiceWithoutChangingViewOrSelection()
     {
         using var folder = new TestFolder(); var first = folder.Image("one.jpg"); File.Copy(first.Path, folder.File("copy.jpg")); folder.Image("unique.jpg", SkiaSharp.SKColors.Red);
         var window = new MainWindow(); var vm = window.ViewModel; string project = folder.File("duplicates.albumproject");
@@ -22,10 +22,11 @@ public sealed class ThumbnailRecommendationTests
             Assert.Equal(view, vm.ViewTitle); Assert.Equal(3, vm.Visible.Count);
             foreach (var tile in window.GetVisualDescendants().OfType<PhotoTile>())
             {
-                var photo = (Photo)tile.DataContext!; var badge = tile.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Name == "DuplicateBadge");
-                Assert.Equal(photo.Name != "unique.jpg", badge.IsVisible); Assert.False(photo.IsSelected);
+                var photo = (Photo)tile.DataContext!; var badge = tile.GetVisualDescendants().OfType<TextBlock>().Single(b => b.Name == "BestChoiceBadge");
+                Assert.Equal("★", badge.Text); Assert.Equal(photo.Name == "copy.jpg", badge.IsVisible);
+                Assert.DoesNotContain(tile.GetVisualDescendants().OfType<TextBlock>(), b => b.Name == "DuplicateBadge"); Assert.False(photo.IsSelected);
             }
-            Assert.Equal(2, vm.All.Count(vm.IsDuplicate));
+            Assert.Single(vm.All.Where(vm.IsBestChoice));
         }
         finally
         {
@@ -33,7 +34,7 @@ public sealed class ThumbnailRecommendationTests
             if (window.IsVisible) { window.Close(); await closed.Task.WaitAsync(TimeSpan.FromSeconds(10)); } else await vm.DisposeAsync();
         }
         var reopened = new MainViewModel();
-        try { await reopened.OpenProjectAsync(project); Assert.Equal(2, reopened.All.Count(reopened.IsDuplicate)); }
+        try { await reopened.OpenProjectAsync(project); Assert.Equal("copy.jpg", Assert.Single(reopened.All.Where(reopened.IsBestChoice)).Name); }
         finally { await reopened.DisposeAsync(); }
     }
     [AvaloniaFact]
@@ -46,7 +47,8 @@ public sealed class ThumbnailRecommendationTests
             await vm.OpenProjectAsync(project); await vm.AddFolderAsync(folder.Path);
             var photos = vm.All.OrderBy(p => p.Name).ToArray();
             photos[0].SimilarGroup = photos[1].SimilarGroup = "similar"; photos[0].Quality = 90; photos[1].Quality = 80; photos[2].Quality = 99;
-            vm.RefreshView(); window.Show(); window.UpdateLayout();
+            window.DisplayAnalysisResults(new BestShotAnalysis([new("similar", photos.Take(2).ToArray(), photos[0], "Highest quality")], [], [], [], [])); window.Show(); window.UpdateLayout();
+            Assert.Equal("All photographs", vm.ViewTitle); Assert.Equal(3, vm.Visible.Count); Assert.Empty(window.OwnedWindows);
             PhotoTile Tile(Photo photo) => window.GetVisualDescendants().OfType<PhotoTile>().Single(t => ReferenceEquals(t.DataContext, photo));
             bool Badge(Photo photo) => Tile(photo).GetVisualDescendants().OfType<TextBlock>().Single(b => b.Name == "BestChoiceBadge").IsVisible;
             Assert.True(Badge(photos[0])); Assert.False(Badge(photos[1])); Assert.False(Badge(photos[2]));

@@ -9,7 +9,7 @@ public sealed record ReleasePackage(string Platform, string Architecture, string
 public sealed record ReleaseManifest(string Version, string Channel, IReadOnlyList<ReleasePackage> Packages);
 public sealed record AvailableUpdate(string Version, Uri Notes, Uri Manifest, Uri Package, ReleasePackage Metadata);
 
-/// <summary>Opt-in metadata requests only. Never installs or launches downloads.</summary>
+/// <summary>Checks published release metadata and streams verified packages. Never launches an installer.</summary>
 public sealed class ReleaseUpdateService(HttpClient client, string repository)
 {
     private sealed record Asset([property: JsonPropertyName("name")] string Name,
@@ -29,7 +29,9 @@ public sealed class ReleaseUpdateService(HttpClient client, string repository)
         request.Headers.UserAgent.ParseAdd("AlbumSelector-UpdateCheck/1.0");
         using var response = await client.SendAsync(request, ct); response.EnsureSuccessStatusCode();
         var releases = await response.Content.ReadFromJsonAsync<Release[]>(ct) ?? [];
-        foreach (var release in releases.Where(r => !r.Draft && (allowBeta || !r.Prerelease)))
+        foreach (var release in releases.Where(r => !r.Draft && (allowBeta || !r.Prerelease))
+            .Where(r => System.Text.RegularExpressions.Regex.IsMatch(r.Tag, @"^v?\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$"))
+            .OrderByDescending(r => r.Tag.TrimStart('v'), Comparer<string>.Create(CompareVersions)))
         {
             string version = release.Tag.TrimStart('v');
             if (!System.Text.RegularExpressions.Regex.IsMatch(version, @"^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?$")) continue;
@@ -37,21 +39,52 @@ public sealed class ReleaseUpdateService(HttpClient client, string repository)
             var asset = release.Assets.FirstOrDefault(a => a.Name == "release-manifest.json");
             if (asset is null || !Trusted(asset.Url)) continue;
             var manifest = await client.GetFromJsonAsync<ReleaseManifest>(asset.Url, ct);
-            if (manifest is null || manifest.Version != version || manifest.Packages is null) continue;
-            var package = manifest.Packages.SingleOrDefault(p => p.Platform == platform && p.Architecture == architecture && p.PackageType == packageType);
-            if (package is null || package.Compatibility == "blocked") continue;
+            if (manifest is null || manifest.Version != version || manifest.Packages is null ||
+                (!allowBeta && (manifest.Channel != "stable" || version.Contains('-')))) continue;
+            var packages = manifest.Packages.Where(p => p.Platform == platform &&
+                (p.Architecture == architecture || (platform == "Android" && p.Architecture == "universal")) && p.PackageType == packageType).ToArray();
+            var package = packages.OrderBy(p => p.Architecture == architecture ? 0 : 1).ThenBy(p => p.Filename, StringComparer.Ordinal).FirstOrDefault();
+            if (package is null || package.Compatibility == "blocked" || !ValidPackage(package)) continue;
             var download = release.Assets.SingleOrDefault(a => a.Name == package.Filename);
-            if (download is null || !Trusted(download.Url) || !Trusted(release.Url)) continue;
+            if (download is null || !Trusted(download.Url) || !Trusted(release.Url) ||
+                new Uri(download.Url).AbsolutePath != $"/{repository}/releases/download/{release.Tag}/{Uri.EscapeDataString(package.Filename)}") continue;
             return new(version, new(release.Url), new(asset.Url), new(download.Url), package);
         }
         return null;
     }
     private bool Trusted(string value) => Uri.TryCreate(value, UriKind.Absolute, out var uri) && uri.Scheme == "https"
         && uri.Host == "github.com" && uri.AbsolutePath.StartsWith("/" + repository + "/releases/", StringComparison.Ordinal);
+    private static bool ValidPackage(ReleasePackage package) => package.Size > 0 && package.Size <= 2L * 1024 * 1024 * 1024
+        && !string.IsNullOrWhiteSpace(package.Filename) && package.Filename.IndexOfAny(['/', '\\']) < 0
+        && System.Text.RegularExpressions.Regex.IsMatch(package.Sha256 ?? "", "^[a-fA-F0-9]{64}$");
+
+    public static async Task VerifyFileAsync(string path, ReleasePackage package, CancellationToken ct = default)
+    {
+        if (!ValidPackage(package)) throw new InvalidDataException("Invalid release metadata.");
+        await using var stream = File.OpenRead(path);
+        if (stream.Length != package.Size || !Convert.ToHexString(await SHA256.HashDataAsync(stream, ct)).Equals(package.Sha256, StringComparison.OrdinalIgnoreCase))
+            throw new InvalidDataException("Downloaded update changed or is corrupt. Download it again before installing.");
+    }
+
+    public async Task<string> DownloadFileAsync(AvailableUpdate update, string directory, CancellationToken ct = default)
+    {
+        if (!ValidPackage(update.Metadata)) throw new InvalidDataException("Invalid release metadata.");
+        Directory.CreateDirectory(directory);
+        string temporary = Path.Combine(directory, Guid.NewGuid().ToString("N") + ".partial");
+        string destination = Path.Combine(directory, update.Metadata.Filename);
+        try
+        {
+            await using (var output = new FileStream(temporary, FileMode.CreateNew, FileAccess.Write, FileShare.None, 65536, true))
+                await DownloadVerifiedAsync(update, output, ct);
+            File.Move(temporary, destination, false);
+            return destination;
+        }
+        finally { if (File.Exists(temporary)) File.Delete(temporary); }
+    }
+
     public async Task DownloadVerifiedAsync(AvailableUpdate update, Stream output, CancellationToken ct = default)
     {
-        if (!Trusted(update.Package.ToString()) || update.Metadata.Size <= 0
-            || !System.Text.RegularExpressions.Regex.IsMatch(update.Metadata.Sha256, "^[a-fA-F0-9]{64}$")) throw new InvalidDataException("Invalid release metadata.");
+        if (!Trusted(update.Package.ToString()) || !ValidPackage(update.Metadata)) throw new InvalidDataException("Invalid release metadata.");
         using var response = await client.GetAsync(update.Package, HttpCompletionOption.ResponseHeadersRead, ct);
         response.EnsureSuccessStatusCode(); await using var input = await response.Content.ReadAsStreamAsync(ct);
         using var hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256); byte[] buffer = new byte[65536]; long length = 0; int read;

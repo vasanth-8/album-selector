@@ -19,6 +19,13 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     private ProjectStore store;
     private readonly string workspaceDirectory;
     public string ProjectName => Path.GetFileNameWithoutExtension(store.FilePath);
+    public IReadOnlyList<string> CategorySuggestions => Photos.Select(p => p.Category).Where(c => !string.IsNullOrWhiteSpace(c)).Distinct(StringComparer.OrdinalIgnoreCase).OrderBy(c => c, StringComparer.CurrentCultureIgnoreCase).ToArray();
+    public IReadOnlyList<string> Tags => PhotoTags.Names(Photos);
+    [ObservableProperty] private string? tagFilter;
+    private bool updatingTagFilter;
+    public bool HasTagFilter => TagFilter is not null;
+    partial void OnTagFilterChanged(string? value) { OnPropertyChanged(nameof(HasTagFilter)); if (!updatingTagFilter) Refresh(); }
+    public void ToggleTagFilter(string tag) => TagFilter = TagFilter is not null && PhotoTags.Key(TagFilter) == PhotoTags.Key(tag) ? null : Tags.FirstOrDefault(t => PhotoTags.Key(t) == PhotoTags.Key(tag)) ?? tag;
     public async Task NewProjectAsync() => await OpenProjectAsync(ExportService.UniquePath(Path.Combine(workspaceDirectory, "Projects", "Album " + DateTime.Now.ToString("yyyy-MM-dd HHmmss") + ".albumproject")));
     public async Task OpenProjectAsync(string path)
     {
@@ -38,10 +45,30 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
             initialized = true;
         }
         finally { gate.Release(); }
-        Refresh(); OnPropertyChanged(nameof(ProjectName)); await RestoreDriveSessionAsync(); Status = $"Opened {ProjectName}. Reviews preserved.";
+        Refresh(); OnPropertyChanged(nameof(ProjectName)); await RestoreDriveSessionAsync(); Status = $"Opened {ProjectName}. Reviews preserved." + await MissingOriginalsNoticeAsync();
         await File.WriteAllTextAsync(Path.Combine(workspaceDirectory, "current-project.txt"), store.FilePath);
+        new RecentProjectHistory(workspaceDirectory).Remember(store.FilePath);
     }
     public async Task BackupProjectAsync(string path) { await SaveAsync(); await gate.WaitAsync(); try { await store.BackupAsync(path); } finally { gate.Release(); } }
+    public async Task<string> RemoveFolderAsync(PhotoFolderScope scope)
+    {
+        if (Busy) throw new InvalidOperationException("Finish the current task before removing a folder.");
+        Busy = true;
+        try
+        {
+            await SaveAsync(); previewRequest?.Cancel(); await gate.WaitAsync();
+            string backup;
+            try
+            {
+                backup = await store.RemoveFolderAsync(scope);
+                foreach (var photo in Photos.Where(scope.Contains).ToArray()) { photo.PropertyChanged -= ReviewChanged; Photos.Remove(photo); lastReviews.Remove(photo.Id); }
+                undo.Clear(); redo.Clear(); Recommendations.Clear(); Drive.ClearPreviewCache(); CurrentFolder = scope.RelativePath.Length == 0 ? null : new(scope.SourceId, ""); CategoryFilter = null;
+            }
+            finally { gate.Release(); }
+            Refresh(); Status = "Folder removed from this project. Originals are unchanged. Backup: " + backup; return backup;
+        }
+        finally { Busy = false; }
+    }
     public void CancelCurrentTask() { driveImport?.Cancel(); reconnect?.Cancel(); analysis?.Cancel(); previewRequest?.Cancel(); Drive.ClearPreviewCache(); Status = "Cancelling current task…"; }
     private CancellationTokenSource? driveImport;
     private CancellationTokenSource? reconnect;
@@ -60,6 +87,18 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     public string CurrentPhotoPath => Current is { } photo ? photo.SourceId == "mobile-imports" ? photo.Name : photo.RelativePath : "";
     public string ViewScope => CurrentFolder is { } folder ? FolderLabel(folder) + " · includes subfolders"
         : CategoryFilter is { } category ? "Category: " + category : "All sources and folders";
+    public async Task<IReadOnlyList<RecentProjectEntry>> ReadRecentProjectsAsync()
+    {
+        await InitializeAsync(); return new RecentProjectHistory(workspaceDirectory).Find(store.FilePath);
+    }
+    public async Task<IReadOnlyList<PhotoSource>> ReadImportedSourcesAsync()
+    {
+        await InitializeAsync();
+        var sources = (await store.ReadSourcesAsync()).Where(s => s.Id != "mobile-imports" || Photos.Any(p => p.SourceId == s.Id)).ToList();
+        foreach (var group in Photos.GroupBy(p => p.SourceId))
+            if (!sources.Any(s => s.Id == group.Key)) sources.Add(new(group.Key, group.First().SourceName, "", "import"));
+        return sources;
+    }
     public IReadOnlyList<PhotoFolderScope> AvailableFolders()
     {
         var folders = new List<PhotoFolderScope>();
@@ -109,9 +148,11 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
             static string Key(PhotoSource source) => GoogleDriveService.ParseLink(source.Location).Id;
             var source = (await store.ReadSourcesAsync(ct)).FirstOrDefault(s => s.Kind.StartsWith("drive", StringComparison.Ordinal) &&
                 (s.Location == imported.Source.Location || (Uri.IsWellFormedUriString(s.Location, UriKind.Absolute) && Key(s) == Key(imported.Source)))) ?? imported.Source;
+            foreach (var photo in imported.Photos) photo.SourceId = source.Id;
+            var included = await store.FilterIncludedAsync(imported.Photos, ct);
             var known = Photos.Where(p => p.DriveId is not null).ToDictionary(p => p.DriveId!, StringComparer.Ordinal);
             var added = new List<Photo>(); var updated = new List<Photo>();
-            foreach (var photo in imported.Photos)
+            foreach (var photo in included)
             {
                 if (known.TryGetValue(photo.DriveId!, out var old))
                 {
@@ -158,7 +199,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         try
         {
             var settings = JsonSerializer.Deserialize<MobileSettings>(File.ReadAllText(Path.Combine(workspaceDirectory, "mobile-settings.json")));
-            if (settings?.Analysis is not null && settings.Policy is not null && Enum.IsDefined(settings.Mode)) { settings.Analysis.Validate(); AnalysisOptions = settings.Analysis; Mode = settings.Mode; Policy = settings.Policy; }
+            if (settings?.Analysis is not null && settings.Policy is not null && Enum.IsDefined(settings.Mode)) { settings.Analysis.Validate(); AnalysisOptions = settings.Analysis; Mode = settings.Mode; Policy = settings.Policy; HdPreview = settings.HdPreview; }
         }
         catch (Exception e) when (e is IOException or JsonException or ArgumentException) { }
     }
@@ -193,12 +234,15 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     [ObservableProperty] private string sort = "Filename";
     partial void OnSortChanged(string value) => Refresh();
     [ObservableProperty] private bool descending;
-    partial void OnDescendingChanged(bool value) => Refresh();
+    public string SortDirection => Descending ? "↓ Desc" : "↑ Asc";
+    public string SortDirectionHelp => Descending ? "Descending order · tap for ascending" : "Ascending order · tap for descending";
+    partial void OnDescendingChanged(bool value) { OnPropertyChanged(nameof(SortDirection)); OnPropertyChanged(nameof(SortDirectionHelp)); Refresh(); }
     private long previewGeneration;
     private CancellationTokenSource? previewRequest;
     public bool IsRefreshingView { get; private set; }
     public event Action? ViewRefreshed;
-    public string PreviewSummary => Current?.Summary ?? "";
+    private string previewQuality = "";
+    public string PreviewSummary => Current is null ? "" : Current.Summary + " · " + previewQuality;
     public void Navigate(int delta) { if (Visible.Count > 0) Current = Visible[Math.Clamp(Visible.IndexOf(Current!) + delta, 0, Visible.Count - 1)]; }
     private long comparisonGeneration;
     public ObservableCollection<Photo> Photos { get; } = [];
@@ -210,11 +254,14 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     public static Func<string, Stream>? OpenModelAsset { get; set; }
     public AnalysisMode Mode { get; set; } = AnalysisMode.Automatic;
     public BestShotOptions AnalysisOptions { get; } = new();
-    private sealed record MobileSettings(AnalysisMode Mode, ProcessingPolicy Policy, BestShotOptions Analysis);
+    [ObservableProperty] private bool hdPreview;
+    public int PreviewEdge => PreviewQuality.Edge(HdPreview);
+    partial void OnHdPreviewChanged(bool value) { if (!initialized) return; Drive.ClearPreviewCache(); SavePreferences(); _ = LoadPreviewAsync(Current); }
+    private sealed record MobileSettings(AnalysisMode Mode, ProcessingPolicy Policy, BestShotOptions Analysis, bool HdPreview = false);
     public void SavePreferences()
     {
         string target = Path.Combine(workspaceDirectory, "mobile-settings.json");
-        File.WriteAllText(target + ".tmp", JsonSerializer.Serialize(new MobileSettings(Mode, Policy, AnalysisOptions)));
+        File.WriteAllText(target + ".tmp", JsonSerializer.Serialize(new MobileSettings(Mode, Policy, AnalysisOptions, HdPreview)));
         File.Move(target + ".tmp", target, true);
     }
     [ObservableProperty] private Photo? current;
@@ -240,10 +287,17 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
             await store.AddSourceAsync(new("mobile-imports", "Imported photographs", Path.Combine(workspaceDirectory, "Originals")));
             foreach (var p in restored) Attach(p);
             initialized = true; Refresh();
-            if (Photos.Count > 0) Status = "Project restored. Review changes save automatically.";
+            new RecentProjectHistory(workspaceDirectory).Remember(store.FilePath);
+            if (Photos.Count > 0) Status = "Project restored. Review changes save automatically." + await MissingOriginalsNoticeAsync();
             _ = RestoreDriveSessionAsync();
         }
         finally { gate.Release(); }
+    }
+    private async Task<string> MissingOriginalsNoticeAsync()
+    {
+        var paths = Photos.Where(p => p.DriveId is null).Select(p => p.Path).ToArray();
+        bool missing = await Task.Run(() => paths.Any(path => !File.Exists(path)));
+        return missing ? " Some originals are unavailable. Select their source under Sources, then choose Relink source folder." : "";
     }
     private void Attach(Photo photo)
     {
@@ -284,10 +338,119 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         try { await store.SaveReviewAsync(Photos.ToArray()); }
         finally { gate.Release(); }
     }
+    public async Task<int> ChangeCategoryAsync(string name, string? replacement)
+    {
+        name = PhotoLabels.Category(name); string next = PhotoLabels.Category(replacement); if (replacement is not null && next.Length == 0) throw new ArgumentException("Type a category name.");
+        var affected = Photos.Where(p => p.Category == name).ToArray(); var current = Current; bool filtered = CategoryFilter == name;
+        if (filtered) CategoryFilter = null;
+        await BulkReviewAsync(affected, p => p.Category = next);
+        if (filtered && next.Length > 0) CategoryFilter = next;
+        if (current is not null && Visible.Contains(current)) Current = current;
+        Status = $"Category updated on {affected.Length:N0} photographs."; return affected.Length;
+    }
+    public async Task<SourceRelinkPlan> PlanSourceRelinkAsync(string sourceId, IReadOnlyList<RelinkFile> files)
+    {
+        await InitializeAsync();
+        var target = store;
+        var source = (await target.ReadSourcesAsync()).SingleOrDefault(s => s.Id == sourceId) ?? throw new IOException("Select a saved source first.");
+        if (!ReferenceEquals(target, store)) throw new IOException("The project changed while choosing a folder. Retry relinking.");
+        return SourceRelinkPlanner.Create(source, Photos, files) with { ProjectPath = target.FilePath };
+    }
+    public async Task<SourceRelinkReport> RelinkSourceAsync(SourceRelinkPlan plan, string location, CancellationToken ct = default)
+    {
+        if (Busy) throw new InvalidOperationException("Finish or cancel the current task before relinking.");
+        if (plan.Matches.Count == 0) throw new IOException("No saved photographs matched. Choose the equivalent original source root and retain its relative subfolders.");
+        if (plan.ProjectPath != store.FilePath) throw new IOException("The project changed after the folder preview. Retry relinking.");
+        Busy = true; driveImport = CancellationTokenSource.CreateLinkedTokenSource(ct); ct = driveImport.Token;
+        string originals = Path.GetFullPath(Path.Combine(workspaceDirectory, "Originals"));
+        string staging = Path.Combine(originals, "relinked-" + Guid.NewGuid().ToString("N"));
+        bool committed = false;
+        try
+        {
+            await SaveAsync();
+            var prepared = new List<PreparedRelink>(); var importer = new StreamPhotoImporter(staging);
+            foreach (var match in plan.Matches)
+            {
+                ct.ThrowIfCancellationRequested(); Status = $"Relinking {prepared.Count + 1}/{plan.Matches.Count}: {match.Expected.RelativePath}";
+                var copy = await importer.ImportAsync(match.File.Reference, match.File.Open, ct);
+                if (match.Expected.Size > 0 && match.Expected.Size != copy.Size) throw new IOException("Source size differs for " + match.Expected.RelativePath + ". No saved paths were changed.");
+                if (!string.IsNullOrEmpty(match.Expected.Hash) && !string.Equals(match.Expected.Hash, copy.ContentHash, StringComparison.OrdinalIgnoreCase)) throw new IOException("Source content differs for " + match.Expected.RelativePath + ". No saved paths were changed.");
+                prepared.Add(new(match.Expected, copy.Path, copy.Size, copy.ContentHash!));
+            }
+            await gate.WaitAsync(ct);
+            string backup;
+            try
+            {
+                backup = ExportService.UniquePath(store.FilePath + ".before-relink.albumproject");
+                await store.BackupAsync(backup, ct);
+                await store.RebindSourceFilesAsync(plan.Source, plan.Source.Id == "mobile-imports" ? originals : location, prepared, ct);
+                committed = true;
+                applyingSnapshot = true;
+                try
+                {
+                    foreach (var file in prepared)
+                    {
+                        var photo = Photos.Single(p => p.Id == file.Expected.Id);
+                        photo.Path = file.Path; photo.Size = file.Size; photo.ContentHash = file.Hash;
+                    }
+                }
+                finally { applyingSnapshot = false; }
+            }
+            finally { gate.Release(); }
+            ThumbnailsInvalidated?.Invoke(); Refresh(); _ = LoadPreviewAsync(Current);
+            Status = $"Relinked {prepared.Count:N0} photographs; {plan.Missing.Count:N0} missing; {plan.Ambiguous.Count:N0} ambiguous. Selections and reviews preserved. Backup: {backup}";
+            return new(prepared.Count, plan.Missing.Count, plan.Ambiguous.Count, backup);
+        }
+        catch (OperationCanceledException) { Status = "Relinking cancelled. Saved photo paths and reviews were preserved."; throw; }
+        finally
+        {
+            try
+            {
+                if (!committed && Directory.Exists(staging))
+                {
+                    // Only this operation's flat private staging directory is disposable.
+                    if (!Path.GetFullPath(staging).StartsWith(originals + Path.DirectorySeparatorChar, StringComparison.Ordinal)) throw new IOException("Invalid relink staging path.");
+                    foreach (var file in Directory.GetFiles(staging)) File.Delete(file);
+                    Directory.Delete(staging);
+                }
+            }
+            finally { driveImport.Dispose(); driveImport = null; Busy = false; }
+        }
+    }
+
     public async Task ImportAsync(PhotoReference reference, Func<CancellationToken, Task<Stream>> open, CancellationToken ct,
         PhotoSource? source = null, string? relativePath = null)
     {
         await InitializeAsync();
+        if (source is not null && relativePath is not null)
+        {
+            await gate.WaitAsync(ct);
+            try
+            {
+                var sources = await store.ReadSourcesAsync(ct);
+                var ancestor = sources.FirstOrDefault(s => SourceFolderOverlap.TryRelative(s, source, out _));
+                if (ancestor is not null)
+                {
+                    SourceFolderOverlap.TryRelative(ancestor, source, out string prefix);
+                    relativePath = (prefix.Length == 0 ? "" : prefix + "/") + relativePath;
+                    source = ancestor;
+                }
+                await store.AddSourceAsync(source, ct);
+                foreach (var child in sources.Where(s => s.Id != source.Id && SourceFolderOverlap.TryRelative(source, s, out _)))
+                {
+                    SourceFolderOverlap.TryRelative(source, child, out string prefix);
+                    await store.ReparentSourceAsync(child, source, prefix, ct);
+                    foreach (var prior in Photos.Where(p => p.SourceId == child.Id))
+                    {
+                        prior.SourceId = source.Id; prior.SourceName = source.Name;
+                        prior.RelativePath = (prefix.Length == 0 ? "" : prefix + "/") + prior.RelativePath;
+                    }
+                    if (CurrentFolder?.SourceId == child.Id) CurrentFolder = new(source.Id, prefix);
+                }
+            }
+            finally { gate.Release(); }
+        }
+        if (source is not null && relativePath is not null && (await store.FilterIncludedAsync([new Photo { SourceId = source.Id, RelativePath = relativePath }], ct)).Length == 0) return;
         var photo = await new StreamPhotoImporter(Path.Combine(workspaceDirectory, "Originals")).ImportAsync(reference, open, ct);
         await Task.Run(() => LocalPhotoSource.ReadMetadata(photo), ct);
         if (source is not null && relativePath is not null)
@@ -299,13 +462,14 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         await gate.WaitAsync(ct);
         try
         {
-            var existing = Photos.FirstOrDefault(p => p.Id == photo.Id);
+            var existing = Photos.FirstOrDefault(p => p.Id == photo.Id || (p.SourceId == photo.SourceId && p.RelativePath == photo.RelativePath));
             if (existing is not null)
             {
+                photo.Id = existing.Id;
                 photo.RelativePath = existing.RelativePath;
                 if (existing.ContentHash == photo.ContentHash) { photo.Width = existing.Width; photo.Height = existing.Height; }
             }
-            if (source is not null) await store.AddSourceAsync(source, ct);
+            await store.AddSourceAsync(source ?? new("mobile-imports", "Imported photographs", Path.Combine(workspaceDirectory, "Originals")), ct);
             await store.UpsertPhotosAsync([photo], ct);
             if (existing is null) { await store.SaveReviewAsync([photo], ct); Attach(photo); }
             else
@@ -332,7 +496,8 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         catch (OperationCanceledException) { Status = "Import cancelled. Completed photographs and reviews are retained."; }
         finally { driveImport.Dispose(); driveImport = null; Busy = false; }
     }
-    partial void OnSearchChanged(string value) => Refresh();
+    public bool HasSearch => Search.Length > 0;
+    partial void OnSearchChanged(string value) { OnPropertyChanged(nameof(HasSearch)); Refresh(); }
     partial void OnSectionChanged(string value) => Refresh();
     private HashSet<string> bestChoices = new(StringComparer.Ordinal), duplicates = new(StringComparer.Ordinal);
     public event Action? ThumbnailMarkersChanged;
@@ -340,16 +505,28 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
     public bool IsDuplicate(Photo photo) => duplicates.Contains(photo.Id);
     public void Refresh()
     {
+        if (TagFilter is not null && !Tags.Any(t => PhotoTags.Key(t) == PhotoTags.Key(TagFilter)))
+        {
+            updatingTagFilter = true; try { TagFilter = null; } finally { updatingTagFilter = false; }
+        }
+        OnPropertyChanged(nameof(CategorySuggestions));
         var markers = ThumbnailStatus.Calculate(Photos); bestChoices = markers.BestChoices; duplicates = markers.Duplicates;
         var query = Photos.Where(p => $"{p.RelativePath} {p.Category} {p.Tags} {p.Camera}".Contains(Search, StringComparison.OrdinalIgnoreCase));
         if (Section == "Selected") query = query.Where(p => p.IsSelected);
-        if (!string.IsNullOrEmpty(CategoryFilter)) query = query.Where(p => p.Category == CategoryFilter);
+        if (!string.IsNullOrEmpty(CategoryFilter)) query = query.Where(p => PhotoTags.Key(p.Category) == PhotoTags.Key(CategoryFilter));
         if (CurrentFolder is { } folder) query = query.Where(folder.Contains);
         if (Section == "Unselected") query = query.Where(p => !p.IsSelected);
         if (Section == "Favourites") query = query.Where(p => p.IsFavourite);
-        if (Section == "Rejected") query = query.Where(p => p.IsRejected);
+        if (TagFilter is not null) query = query.Where(p => PhotoTags.Contains(p, TagFilter));
+        if (Section == "Rejected") query = query.Where(p => !p.IsSelected);
+        if (Section == "1+ stars") query = query.Where(p => p.Rating >= 1);
+        if (Section == "2+ stars") query = query.Where(p => p.Rating >= 2);
+        if (Section == "3+ stars") query = query.Where(p => p.Rating >= 3);
         if (Section == "4+ stars") query = query.Where(p => p.Rating >= 4);
-        query = Sort switch { "Rating" => query.OrderByDescending(p => p.Rating), "Quality" => query.OrderByDescending(p => p.Quality), "Size" => query.OrderByDescending(p => p.Size), "Selection order" => query.OrderBy(p => p.SelectionOrder), "Category" => query.OrderBy(p => p.Category).ThenBy(p => p.Name, NaturalComparer.Instance), _ => query.OrderBy(p => p.Name, NaturalComparer.Instance) };
+        if (Section == "5 stars") query = query.Where(p => p.Rating == 5);
+        if (Section == "Duplicates") query = query.Where(p => p.DuplicateGroup is not null);
+        if (Section == "Similar groups") query = query.Where(p => p.SimilarGroup is not null);
+        query = Sort switch { "Rating" => query.OrderBy(p => p.Rating), "Quality" => query.OrderBy(p => p.Quality), "Size" => query.OrderBy(p => p.Size), "Selection order" => query.OrderBy(p => p.SelectionOrder), "Category" => query.OrderBy(p => p.Category).ThenBy(p => p.Name, NaturalComparer.Instance), _ => query.OrderBy(p => p.Name, NaturalComparer.Instance) };
         if (Sort == "Capture date") query = query.OrderBy(p => p.CaptureUtc ?? p.ModifiedUtc);
         if (Sort == "Modified date") query = query.OrderBy(p => p.ModifiedUtc);
         if (Descending) query = query.Reverse();
@@ -379,6 +556,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         if (disposed) return;
         long generation = Interlocked.Increment(ref previewGeneration);
         previewRequest?.Cancel(); previewRequest?.Dispose(); previewRequest = new(); var ct = previewRequest.Token;
+        previewQuality = HdPreview ? "Loading HD preview…" : "Loading standard preview…"; OnPropertyChanged(nameof(PreviewSummary));
         try
         {
             await previewGate.WaitAsync(ct);
@@ -388,11 +566,11 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
                 Bitmap? image = null;
                 if (value is not null)
                 {
-                    if (value.DriveId is not null && !Drive.HasCachedPreview(value))
+                    if (value.DriveId is not null && !Drive.HasCachedPreview(value, PreviewEdge))
                     {
                         try { var thumb = await Drive.ThumbnailAsync(value, ct); if (generation == previewGeneration) { var oldThumb = Preview; Preview = new Bitmap(new MemoryStream(thumb)); oldThumb?.Dispose(); } } catch (Exception e) when (e is not OperationCanceledException) { }
                     }
-                    var bytes = value.DriveId is null ? await previews.ThumbnailAsync(value, 1280, ct) : await Drive.PreviewAsync(value, previews, ct);
+                    var bytes = value.DriveId is null ? await previews.PreviewAsync(value, PreviewEdge, ct) : await Drive.PreviewAsync(value, previews, ct, PreviewEdge);
                     if (generation != previewGeneration) return;
                     using var stream = new MemoryStream(bytes); image = new Bitmap(stream);
                     if (value.DriveId is not null) await SaveDimensionsAsync(value, ct);
@@ -403,6 +581,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
                     }
                 }
                 var old = Preview; Preview = image; old?.Dispose();
+                previewQuality = HdPreview ? "HD preview" : "Standard preview";
                 OnPropertyChanged(nameof(PreviewSummary));
                 if (value is not null)
                 {
@@ -413,7 +592,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
             finally { previewGate.Release(); }
         }
         catch (OperationCanceledException) { }
-        catch (Exception e) { if (generation == previewGeneration) Status = "Preview unavailable: " + e.Message; }
+        catch (Exception e) { if (generation == previewGeneration) { previewQuality = Preview is null ? "Preview unavailable" : "Thumbnail only; sharper preview unavailable"; OnPropertyChanged(nameof(PreviewSummary)); Status = "Preview unavailable: " + e.Message; } }
     }
     private async Task SaveDimensionsAsync(Photo photo, CancellationToken ct)
     {
@@ -422,7 +601,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         try { if (!disposed && ReferenceEquals(targetStore, store) && Photos.Contains(photo)) await targetStore.SaveImageDimensionsAsync(photo); }
         finally { gate.Release(); }
     }
-    private async Task PrefetchAsync(Photo photo) { try { await Drive.PreviewAsync(photo, previews, default); } catch { } }
+    private async Task PrefetchAsync(Photo photo) { try { await Drive.PreviewAsync(photo, previews, default, PreviewEdge); } catch { } }
     public async Task PinComparisonAsync()
     {
         var photo = Current; if (photo is null) return;
@@ -431,7 +610,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         try
         {
             if (generation != comparisonGeneration) return;
-            var bytes = photo.DriveId is null ? await previews.ThumbnailAsync(photo, 1280) : await Drive.PreviewAsync(photo, previews, default);
+            var bytes = photo.DriveId is null ? await previews.PreviewAsync(photo, PreviewEdge) : await Drive.PreviewAsync(photo, previews, default, PreviewEdge);
             if (generation != comparisonGeneration) return;
             using var stream = new MemoryStream(bytes); var image = new Bitmap(stream);
             var old = Comparison; Comparison = image; old?.Dispose();
@@ -445,7 +624,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         try
         {
             var groups = await Task.Run(() => new DuplicateFinder().FindAsync(Photos.ToArray(), new Progress<ExportProgress>(p => Status = $"Checking duplicates: {p.Completed}/{p.Total}"), analysis.Token, new OriginalPhotoSource(Drive)));
-            await SaveAsync(); Refresh(); Status = $"{groups.Count} duplicate groups marked on thumbnails. Originals are unchanged.";
+            await SaveAsync(); Refresh(); Status = $"{groups.Count} identical-copy groups. One Best choice is marked per group. Originals are unchanged.";
         }
         catch (OperationCanceledException) { Status = "Duplicate scan cancelled."; }
         finally { Busy = false; analysis.Dispose(); analysis = null; }
@@ -518,6 +697,7 @@ public sealed partial class MobileWorkspace : ObservableObject, IAsyncDisposable
         Interlocked.Increment(ref previewGeneration);
         Interlocked.Increment(ref comparisonGeneration);
         Dispatcher.UIThread.Post(() => { var old = Preview; Preview = null; old?.Dispose(); old = Comparison; Comparison = null; old?.Dispose(); });
+        AppPaths.ClearCachedImages();
         // Reviews are saved after every change, rather than relying on a background grace period.
     }
     public void Resume() { if (!Drive.IsAuthorizing) _ = LoadPreviewAsync(Current); }

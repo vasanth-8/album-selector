@@ -1,25 +1,32 @@
-# Continuation guide
+# Current handoff — 1.0.0 release preparation
 
-The full request is larger than the implemented development release. Do not replace the functional code with a demo or mark unchecked requirements complete. Use IMPLEMENTATION_STATUS.md, KNOWN_LIMITATIONS.md and DEVELOPMENT_CHECKLIST.md as the continuation baseline.
+Read [AGENTS.md](../AGENTS.md) first. Preserve the existing working tree. Historical 0.4.x notes are in [release notes](RELEASE_NOTES.md); they are not current build evidence.
 
-The 0.3 extension adds a real shared mobile workspace, Android APK/AAB builds, native API 36 x64 emulator import/analysis/persistence/export checks, stable byte identities, bounded previews and per-photo autosave. Windows x64 release checks passed; Windows ARM64 packages cross-build with verified PE headers but no native execution. Git is local on main, with no configured remote or public release. Versioned local assets are staged under release/v0.3.0; verify the manifest and reports before distribution.
+## User's current goal
 
-Next mobile work: complete native storage/Photos/SAF folder adapters, OAuth redirects and native credential vaults, native sharing, complete group editing/comparison workflows, conflict revisions/portable source remapping, continuous resource monitoring and actual hardware/provider validation. iOS source and CI exist but require a compatible Mac/Xcode and execution. Prepared workflows are statically validated; remote CI and draft publishing require repository configuration and authorization.
+Prepare/push the full application as 1.0.0, add GitHub-based in-app updates, clean source distribution and document the product/release sequence for other AI tools. The intended account is `vasanth-8`; planned repository `vasanth-8/album-selector`. Repository creation/public visibility and GitHub authentication/publication must be verified, never assumed.
 
-1. Complete HEIF/HEIC/AVIF/TIFF codec coverage with reviewed redistributable native dependencies; add format, ICC/HDR and decompression tests.
-2. Complete Google shared-drive discovery, resource keys, shortcuts, individual import, accounts, native vault adapters and offline caching. Obtain distributor OAuth configuration and conduct live testing/verification. Mock coverage is not live validation.
-3. Expand the small licensed photographic regression set into broader wedding/product/animal accuracy evaluation. Content-aware modes, semantic representations, weighted metrics, standalone assessment, comparison and manual overrides now exist. Improve instance retrieval, add validated eye metrics and finish group split/merge/batch review.
-4. DirectML/CPU model validation, benchmarking and recovery now work on the development host. Extend compatible providers/device coverage and resource controls; a GPU name alone does not prove support.
-5. Finish drag/drop, filesystem reconciliation, configurable shortcuts, multi-focus, list/table views, sidebar preferences, category editing, selection import and richer export presets/columns/conflict choices.
-6. Move interactive search/filtering to cancellable background/indexed queries; measure 10k/50k scrolling, preview latency and long-session memory with real licensed images.
-7. Run native macOS/Linux/ARM64 CI; finish secure stores, signing/notarisation/AppImage/RPM. Prepared scripts are not platform support claims.
-8. Validate full installed workflows on clean Windows without SDKs, upgrades and accessibility. Computer Use rejected app access despite the user's enablement attempt; headless rendering and hidden startup are separate checks.
-9. Review tooling and redistribution rights. Inno Setup 7.1.1 reports Non-commercial use only. The original application's public licence remains the owner's choice. Sign public installers and regenerate checksums after signing.
+## Implemented in this working tree
 
-Commands: setup.bat, test.bat, release.bat, verify_release.bat. Reports/logs are under artifacts and release. No GitHub upload or public release was performed.
+- Version 1.0.0/build1000/stable; `version.json` is authoritative. Shared embedded `update-source.json` points to the planned public repository.
+- Desktop/mobile App updates UI: automatic startup checks, manual checks, prerelease preference, matching architecture packages, verified streamed downloads. Windows installation requires an explicit click and rechecks the file. Other hosts save a verified package for the OS installer; iOS uses its store. Offline checks do not block local review. Older 0.4.x requires one manual bootstrap installer upgrade.
+- Release tag workflow now validates repository/version/tag, runs checks and platform builds, requires persistent Android signing, creates a draft with all assets/manifest/checksums and then publishes automatically. Plain branch pushes do not publish. Missing signing setup/mandatory CI errors block publication. Optional distributor Drive secrets are injected into ignored binary configuration, never source archives.
+- Existing accumulated fixes remain: unified Best choice star for similar/identical shots; preview/filmstrip/HD settings; folder import identity/filter/removal/relink; Title Case categories/tags and thumbnail metadata; safe batch export planning/manifests; source locations; autosave/Recent/save-copy close prompt; temporary thumbnail sessions; screen-aware desktop window placement.
+- Documentation has an illustrated [product guide](PRODUCT_GUIDE.md), [index](README.md) and ordered [release/update runbook](RELEASE_RUNBOOK.md). Current screenshots use licensed fixtures/generated samples. Old illustrative screenshots retain their historical context.
 
-Batch exports now use CopyExportPlanner, PlannedCopyExporter and shared AlbumSelector.ExportUI controls (0.4.0/build 400). See docs/BATCH_COPY_CONFLICTS.md and new conflict tests. Browser/PWA export host remains absent. Rebuild affected packages and refresh source/manifest checksums after changes.
+## Verification/publication state
 
-Desktop 0.4.1 fixes are in MainWindow.axaml, HelpWindow.cs and GoogleDriveService.ReadConfigurationAsync. ShellLayoutTests cover the smaller layouts and in-app help. Installer execution for this patch was intentionally blocked by the existing user registration; do not remove that safeguard or reuse prior INSTALL_REPORT success as current evidence.
+Previous 0.4.35 passed 366 automated tests, native Android analysis/relink/reopen and packaged Windows startup on one connected 150% monitor. Those packages remain local historical outputs. The full 1.0.0 suite and formatting checks passed: 378 tests. Workflow syntax/PowerShell parsing/hygiene/link checks passed. The local universal Android APK upgraded 0.4.35 in the API36 x64 emulator with reviews preserved; the native update UI handled the still-uncreated repository’s 404 and remained usable. Installed APK hash/signature were verified. See UPDATE_RELEASE_TEST_REPORT.md. Windows installer/portable built and passed packaged startup/restoration/maximize on the connected 150% monitor. Local candidate assets/manifest/checksums are verified in release/v1.0.0, explicitly marked as local pre-publication candidates; remote publication remains blocked. Do not report a local candidate as an already published release. The source was not pushed when this preparation began; the checkout initially had no Git remote, and GitHub CLI required device authentication.
 
-Desktop 0.4.2 work is in MainViewModel.cs, ViewerWindow.cs and FilmstripTile.cs. Visible is now a live observable list and PhotoRow has stable observable photo membership. Do not reintroduce Rows.Clear for ordinary review updates. PreviewNavigationTests exercise actual routed input and survivor bitmap identity. Installer execution remains blocked to preserve the existing installation.
+## Next steps in order
+
+1. Run `scripts/release/Test-RepositoryReadiness.ps1`, focused/full tests and affected native builds. Review [known limitations](../KNOWN_LIMITATIONS.md).
+2. Finish owner GitHub authentication and explicit public/private choice. Create/configure the intended repository only with that authorization.
+3. Configure persistent Android signing secrets + expected certificate fingerprint; register that certificate in Google Cloud. Add optional distributor Drive secrets if shipping Google sign-in/API config.
+4. Review/commit intended tracked and new source files; include the accumulated fixes and new docs. Never include ignored build outputs/real photos/keys/tokens.
+5. Follow [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md): push source, matching annotated tag, monitor actual CI, verify publication/manifest/checksums and test an old installation's real upgrade.
+6. Update this handoff with commit/run/release URLs and exact validation. Do not bypass a failed job, force-rewrite a release tag, or silently uninstall older apps.
+
+Native iOS/macOS/Linux and physical devices remain separate validation tasks. Local synthetic/photo regression tests do not certify broad photographic accuracy or every native platform.
+
+GitHub device sign-in expired without completion. The public/private repository question is still unanswered. Do not infer approval from elapsed time. No Git remote/source/tag/release has been pushed as part of this work. Complete authentication and the release runbook before creating/publishing the repository.

@@ -11,6 +11,9 @@ string command = args.FirstOrDefault() ?? "hardware";
 Directory.CreateDirectory(Path.Combine(root, "artifacts"));
 switch (command)
 {
+    case "relinkdemo":
+        await MobileRelinkDemo.RunAsync(root);
+        break;
     case "conflictdemo":
         await CopyConflictDemo.RunAsync(root);
         break;

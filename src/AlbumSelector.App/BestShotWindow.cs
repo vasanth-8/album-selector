@@ -14,7 +14,7 @@ public sealed record AnalysisReviewItem(string Label, BestShotGroup? Group, IRea
     public override string ToString() => Label;
 }
 
-public sealed class BestShotWindow : Window
+public sealed class BestShotWindow : AlbumSelector.ExportUI.ScreenAwareWindow
 {
     private readonly MainViewModel vm;
     private readonly BestShotAnalysis analysis;
@@ -114,7 +114,7 @@ public sealed class BestShotWindow : Window
         captions[side].Text = $"{photo.Name} · {photo.Quality:0.#}/100";
         try
         {
-            var bytes = photo.DriveId is null ? await vm.Images.ThumbnailAsync(photo, 1280, ct) : await vm.Drive.ThumbnailAsync(photo, ct);
+            var bytes = photo.DriveId is null ? await vm.Images.PreviewAsync(photo, vm.PreviewEdge, ct) : await vm.Drive.PreviewAsync(photo, vm.Images, ct, vm.PreviewEdge);
             ct.ThrowIfCancellationRequested(); if (disposed) return;
             bitmaps[side] = new Bitmap(new MemoryStream(bytes)); previews[side].Source = bitmaps[side]; ResizePreviews();
         }

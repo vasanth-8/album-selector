@@ -10,18 +10,38 @@ public sealed class ImageService
     private readonly SemaphoreSlim workers;
     private readonly string cache;
     private long cacheWrites;
+    private readonly object cleanupLock = new();
+    private DateTime nextCleanupUtc;
+    public const long DiskCacheLimit = 1024L * 1024 * 1024;
+    public static readonly TimeSpan CacheLifetime = TimeSpan.FromDays(30);
+    private readonly SemaphoreSlim previewWorker = new(1, 1);
     public const long MaximumPixels = 200_000_000;
     public ImageService(string cacheDirectory, int workerCount = 2)
     {
         cache = cacheDirectory;
         Directory.CreateDirectory(cache);
         workers = new(Math.Clamp(workerCount, 1, 8));
+        MaintainDiskCache();
     }
 
     public async Task<byte[]> ThumbnailAsync(Photo photo, int edge = 360, CancellationToken ct = default)
     {
         edge = Math.Clamp(edge, 80, 2048);
-        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes($"v2:{photo.SourceId}:{photo.Id}:{photo.Size}:{photo.ModifiedUtc.Ticks}:{edge}")));
+        return await GenerateAsync(photo, edge, 85, "v2", ct);
+    }
+
+    public async Task<byte[]> PreviewAsync(Photo photo, int edge, CancellationToken ct = default)
+    {
+        await previewWorker.WaitAsync(ct);
+        try { return await GenerateAsync(photo, Math.Clamp(edge, 80, PreviewQuality.HdEdge), edge > 2048 ? 95 : 88, "preview-v1", ct); }
+        finally { previewWorker.Release(); }
+    }
+
+    private async Task<byte[]> GenerateAsync(Photo photo, int edge, int quality, string kind, CancellationToken ct)
+    {
+        await Task.Run(MaintainDiskCache, ct);
+        string identity = $"{kind}:{photo.SourceId}:{photo.Id}:{photo.Size}:{photo.ModifiedUtc.Ticks}:{edge}:{photo.ContentHash}" + (kind == "v2" ? "" : $":{quality}");
+        var key = Convert.ToHexString(SHA256.HashData(Encoding.UTF8.GetBytes(identity)));
         var path = Path.Combine(cache, key + ".jpg");
         if (File.Exists(path)) return await File.ReadAllBytesAsync(path, ct);
         await workers.WaitAsync(ct);
@@ -33,13 +53,14 @@ public sealed class ImageService
                 ct.ThrowIfCancellationRequested();
                 using var bitmap = Decode(photo.Path, edge);
                 using var image = SKImage.FromBitmap(bitmap);
-                using var data = image.Encode(SKEncodedImageFormat.Jpeg, 85);
+                using var data = image.Encode(SKEncodedImageFormat.Jpeg, quality);
                 return data.ToArray();
             }, ct);
             var temp = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try { await File.WriteAllBytesAsync(temp, bytes, ct); File.Move(temp, path, true); }
             finally { if (File.Exists(temp)) File.Delete(temp); }
-            if (Interlocked.Increment(ref cacheWrites) % 100 == 0) TrimDiskCache(1024L * 1024 * 1024);
+            if (kind == "preview-v1") await Task.Run(() => TrimDiskCache(DiskCacheLimit), ct);
+            else if (Interlocked.Increment(ref cacheWrites) % 100 == 0) TrimDiskCache(DiskCacheLimit);
             return bytes;
         }
         finally { workers.Release(); }
@@ -78,14 +99,37 @@ public sealed class ImageService
         return output;
     }
 
+    private void MaintainDiskCache()
+    {
+        lock (cleanupLock)
+        {
+            if (DateTime.UtcNow < nextCleanupUtc) return;
+            TrimDiskCache(DiskCacheLimit);
+            nextCleanupUtc = DateTime.UtcNow.AddHours(1);
+        }
+    }
+
     public void TrimDiskCache(long limit)
     {
-        var files = new DirectoryInfo(cache).EnumerateFiles("*.jpg").OrderBy(f => f.LastWriteTimeUtc).ToArray();
-        long total = files.Sum(f => f.Length);
-        foreach (var file in files)
+        lock (cleanupLock)
         {
-            if (total <= limit) break;
-            try { long size = file.Length; file.Delete(); total -= size; } catch (IOException) { }
+            // Only generated JPEGs in this cache directory are disposable.
+            // Never recurse into projects, imports or original photographs.
+            try
+            {
+                var files = new DirectoryInfo(cache).EnumerateFiles("*.jpg").OrderBy(f => f.LastWriteTimeUtc).ToArray();
+                long total = files.Sum(f => f.Length);
+                var cutoff = DateTime.UtcNow - CacheLifetime;
+                foreach (var file in files)
+                {
+                    if (total <= limit && file.LastWriteTimeUtc >= cutoff) continue;
+                    try { long size = file.Length; file.Delete(); total -= size; }
+                    catch (IOException) { }
+                    catch (UnauthorizedAccessException) { }
+                }
+            }
+            catch (IOException) { }
+            catch (UnauthorizedAccessException) { }
         }
     }
 }

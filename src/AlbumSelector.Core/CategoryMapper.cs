@@ -10,7 +10,7 @@ public static class CategoryMapper
         {
             CategoryMode.Hierarchy => string.Join('/', folders),
             CategoryMode.FirstLevel => folders.FirstOrDefault() ?? "",
-            CategoryMode.ParentFolder => folders.LastOrDefault() ?? "",
+            CategoryMode.ParentFolder => folders.LastOrDefault() ?? (photo.SourceId != "mobile-imports" && photo.SourceName != photo.Name ? photo.SourceName : ""),
             CategoryMode.FirstTwoLevels => string.Join('/', folders.Take(2)),
             CategoryMode.Depth => string.Join('/', folders.Take(Math.Clamp(options.Depth, 1, 32))),
             CategoryMode.Flat => "",

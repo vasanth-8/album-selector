@@ -48,15 +48,23 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
     private readonly Dictionary<string, CachedPreview> previews = new(StringComparer.Ordinal);
     private readonly SemaphoreSlim previewWorkers = new(2, 2);
     private long previewSequence;
-    private static string PreviewKey(Photo photo) => $"{photo.SourceId}:{photo.DriveId}:{photo.Size}:{photo.ModifiedUtc.Ticks}";
-    public bool HasCachedPreview(Photo photo) { lock (previews) return previews.TryGetValue(PreviewKey(photo), out var entry) && entry.Task.IsCompletedSuccessfully; }
+    private static string PreviewKey(Photo photo, int edge = 2048) => $"{photo.SourceId}:{photo.DriveId}:{photo.Size}:{photo.ModifiedUtc.Ticks}:{edge}";
+    public bool HasCachedPreview(Photo photo, int edge = 0)
+    {
+        lock (previews)
+        {
+            if (edge > 0) return previews.TryGetValue(PreviewKey(photo, edge), out var entry) && entry.Task.IsCompletedSuccessfully;
+            string prefix = PreviewKey(photo, 0)[..^1];
+            return previews.Any(pair => pair.Key.StartsWith(prefix, StringComparison.Ordinal) && pair.Value.Task.IsCompletedSuccessfully);
+        }
+    }
     public void ClearPreviewCache()
     {
         lock (previews) { foreach (var entry in previews.Values) { entry.Cancellation.Cancel(); entry.Cancellation.Dispose(); } previews.Clear(); }
     }
-    public void RetainCurrentPreview(Photo photo)
+    public void RetainCurrentPreview(Photo photo, int edge = 2048)
     {
-        lock (previews) foreach (var key in previews.Keys.Where(key => key != PreviewKey(photo)).ToArray())
+        lock (previews) foreach (var key in previews.Keys.Where(key => key != PreviewKey(photo, edge)).ToArray())
         { var entry = previews[key]; previews.Remove(key); entry.Cancellation.Cancel(); entry.Cancellation.Dispose(); }
     }
     private OAuthTokens? tokens;
@@ -399,9 +407,10 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         { return await GetAsync(url, ct, resource, false); }
     }
 
-    public async Task<byte[]> PreviewAsync(Photo photo, ImageService images, CancellationToken ct)
+    public async Task<byte[]> PreviewAsync(Photo photo, ImageService images, CancellationToken ct, int edge = 2048)
     {
-        string key = PreviewKey(photo); CachedPreview entry;
+        edge = Math.Clamp(edge, 80, PreviewQuality.HdEdge);
+        string key = PreviewKey(photo, edge); CachedPreview entry;
         lock (previews)
         {
             if (previews.TryGetValue(key, out var found)) entry = found with { Used = ++previewSequence };
@@ -412,7 +421,7 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
                 async Task<(byte[], int, int)> DownloadAsync()
                 {
                     await previewWorkers.WaitAsync(downloadToken);
-                    try { var bytes = await DownloadPreviewAsync(photo, images, downloadToken); return (bytes, photo.Width, photo.Height); }
+                    try { var bytes = await DownloadPreviewAsync(photo, images, edge, downloadToken); return (bytes, photo.Width, photo.Height); }
                     finally { previewWorkers.Release(); }
                 }
                 entry = new(DownloadAsync(), cancellation, ++previewSequence);
@@ -436,7 +445,7 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         }
     }
 
-    private async Task<byte[]> DownloadPreviewAsync(Photo photo, ImageService images, CancellationToken ct)
+    private async Task<byte[]> DownloadPreviewAsync(Photo photo, ImageService images, int edge, CancellationToken ct)
     {
         // Large previews must be decoded from the original, not Drive's small thumbnail.
         string temporary = Path.Combine(AppPaths.Cache, "drive-preview-" + Guid.NewGuid().ToString("N") + ".download");
@@ -463,14 +472,14 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
                     photo.Width = swap ? codec.Info.Height : codec.Info.Width; photo.Height = swap ? codec.Info.Width : codec.Info.Height;
                 }
             }
-            return await images.ThumbnailAsync(new Photo
+            return await images.PreviewAsync(new Photo
             {
                 Id = photo.Id,
                 SourceId = photo.SourceId,
                 Path = temporary,
                 Size = photo.Size,
                 ModifiedUtc = photo.ModifiedUtc
-            }, 2048, ct);
+            }, edge, ct);
         }
         finally { if (File.Exists(temporary)) File.Delete(temporary); }
     }

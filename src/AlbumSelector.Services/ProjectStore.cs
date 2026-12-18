@@ -20,7 +20,7 @@ public sealed class ProjectStore(string filePath) : IProjectStore
         {
             version.CommandText = "PRAGMA user_version";
             schemaVersion = Convert.ToInt32(await version.ExecuteScalarAsync(cancellationToken));
-            if (schemaVersion > 2)
+            if (schemaVersion > 3)
                 throw new NotSupportedException("This project was created by a newer Album Selector version. Update the application to open it safely.");
         }
         using var command = Db.CreateCommand();
@@ -42,10 +42,23 @@ public sealed class ProjectStore(string filePath) : IProjectStore
             CREATE INDEX IF NOT EXISTS ix_photos_category ON photos(category);
             """;
         await command.ExecuteNonQueryAsync(cancellationToken);
+        Db.CreateFunction<string, string>("normalise_category", PhotoLabels.Category);
+        Db.CreateFunction<string, string>("normalise_tags", PhotoLabels.Tags);
+        using (var labels = Db.CreateCommand())
+        {
+            labels.CommandText = "UPDATE photos SET category=normalise_category(category),tags=normalise_tags(tags) WHERE category<>normalise_category(category) OR tags<>normalise_tags(tags)";
+            await labels.ExecuteNonQueryAsync(cancellationToken);
+        }
         if (schemaVersion < 2)
         {
             using var migration = Db.BeginTransaction(); using var migrate = Db.CreateCommand(); migrate.Transaction = migration;
             migrate.CommandText = "ALTER TABLE photos ADD COLUMN analysis TEXT NOT NULL DEFAULT ''; ALTER TABLE photos ADD COLUMN manual_best INTEGER NOT NULL DEFAULT 0; PRAGMA user_version=2;";
+            await migrate.ExecuteNonQueryAsync(cancellationToken); await migration.CommitAsync(cancellationToken);
+        }
+        if (schemaVersion < 3)
+        {
+            using var migration = Db.BeginTransaction(); using var migrate = Db.CreateCommand(); migrate.Transaction = migration;
+            migrate.CommandText = "CREATE TABLE IF NOT EXISTS excluded_folders(source_id TEXT NOT NULL,relative_path TEXT NOT NULL,PRIMARY KEY(source_id,relative_path)); PRAGMA user_version=3;";
             await migrate.ExecuteNonQueryAsync(cancellationToken); await migration.CommitAsync(cancellationToken);
         }
     }
@@ -67,10 +80,12 @@ public sealed class ProjectStore(string filePath) : IProjectStore
 
     public Task UpsertPhotosAsync(IEnumerable<Photo> photos, CancellationToken cancellationToken = default) => WithGate(async () =>
     {
+        var excluded = await ReadExcludedCoreAsync(cancellationToken);
         using var tx = Db.BeginTransaction();
         foreach (var p in photos)
         {
             cancellationToken.ThrowIfCancellationRequested();
+            if (excluded.Any(folder => folder.Contains(p))) continue;
             using var cmd = Db.CreateCommand(); cmd.Transaction = tx;
             cmd.CommandText = """
                 INSERT INTO photos(id,source_id,path,relative_path,size,modified,capture,width,height,camera,drive_id,resource_key,thumbnail_url)
@@ -94,6 +109,62 @@ public sealed class ProjectStore(string filePath) : IProjectStore
         }
         await tx.CommitAsync(cancellationToken);
     }, cancellationToken);
+
+    private async Task<List<PhotoFolderScope>> ReadExcludedCoreAsync(CancellationToken ct)
+    {
+        var result = new List<PhotoFolderScope>(); using var command = Db.CreateCommand();
+        command.CommandText = "SELECT source_id,relative_path FROM excluded_folders";
+        using var reader = await command.ExecuteReaderAsync(ct);
+        while (await reader.ReadAsync(ct)) result.Add(new(reader.GetString(0), reader.GetString(1)));
+        return result;
+    }
+    public Task ReparentSourceAsync(PhotoSource child, PhotoSource parent, string prefix, CancellationToken ct = default) => WithGate(async () =>
+    {
+        if (child.Id == parent.Id) return;
+        string start = prefix.Length == 0 ? "" : prefix.TrimEnd('/') + "/";
+        using var transaction = Db.BeginTransaction();
+        using var command = Db.CreateCommand(); command.Transaction = transaction;
+        command.CommandText = """
+            UPDATE photos SET source_id=$parent,relative_path=$prefix || relative_path WHERE source_id=$child;
+            INSERT OR IGNORE INTO excluded_folders SELECT $parent,$prefix || relative_path FROM excluded_folders WHERE source_id=$child;
+            DELETE FROM excluded_folders WHERE source_id=$child;
+            DELETE FROM sources WHERE id=$child;
+            """;
+        command.Parameters.AddWithValue("$parent", parent.Id); command.Parameters.AddWithValue("$child", child.Id); command.Parameters.AddWithValue("$prefix", start);
+        await command.ExecuteNonQueryAsync(ct); await transaction.CommitAsync(ct);
+    }, ct);
+    public async Task<Photo[]> FilterIncludedAsync(IEnumerable<Photo> photos, CancellationToken ct = default)
+    {
+        List<PhotoFolderScope> excluded = [];
+        await WithGate(async () => excluded = await ReadExcludedCoreAsync(ct), ct);
+        return photos.Where(photo => !excluded.Any(folder => folder.Contains(photo))).ToArray();
+    }
+    public async Task<string> RemoveFolderAsync(PhotoFolderScope folder, CancellationToken ct = default)
+    {
+        string backup = ExportService.UniquePath(Path.Combine(Path.GetDirectoryName(FilePath)!, Path.GetFileNameWithoutExtension(FilePath) + ".before-removal.albumproject"));
+        await BackupAsync(backup, ct);
+        var ids = (await ReadPhotosAsync(ct)).Where(folder.Contains).Select(p => p.Id).ToArray();
+        await WithGate(async () =>
+        {
+            using var transaction = Db.BeginTransaction();
+            foreach (string id in ids)
+            {
+                using var command = Db.CreateCommand(); command.Transaction = transaction;
+                command.CommandText = "DELETE FROM photos WHERE id=$id"; command.Parameters.AddWithValue("$id", id); await command.ExecuteNonQueryAsync(ct);
+            }
+            using var scope = Db.CreateCommand(); scope.Transaction = transaction;
+            scope.Parameters.AddWithValue("$source", folder.SourceId);
+            if (folder.RelativePath.Length == 0)
+                scope.CommandText = "DELETE FROM excluded_folders WHERE source_id=$source; DELETE FROM sources WHERE id=$source";
+            else
+            {
+                scope.CommandText = "INSERT OR IGNORE INTO excluded_folders VALUES($source,$path)";
+                scope.Parameters.AddWithValue("$path", folder.RelativePath);
+            }
+            await scope.ExecuteNonQueryAsync(ct); await transaction.CommitAsync(ct);
+        }, ct);
+        return backup;
+    }
 
     public async Task<IReadOnlyList<PhotoSource>> ReadSourcesAsync(CancellationToken cancellationToken = default)
     {
@@ -167,7 +238,7 @@ public sealed class ProjectStore(string filePath) : IProjectStore
             cmd.Parameters.AddWithValue("$id", p.Id); cmd.Parameters.AddWithValue("$s", p.IsSelected);
             cmd.Parameters.AddWithValue("$f", p.IsFavourite); cmd.Parameters.AddWithValue("$r", p.IsRejected);
             cmd.Parameters.AddWithValue("$rating", Math.Clamp(p.Rating, 0, 5)); cmd.Parameters.AddWithValue("$category", p.Category);
-            cmd.Parameters.AddWithValue("$tags", p.Tags); cmd.Parameters.AddWithValue("$colour", p.Colour);
+            cmd.Parameters.AddWithValue("$tags", PhotoLabels.Tags(p.Tags)); cmd.Parameters.AddWithValue("$colour", p.Colour);
             cmd.Parameters.AddWithValue("$order", p.SelectionOrder); cmd.Parameters.AddWithValue("$hash", (object?)p.ContentHash ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$dup", (object?)p.DuplicateGroup ?? DBNull.Value);
             cmd.Parameters.AddWithValue("$similar", (object?)p.SimilarGroup ?? DBNull.Value);
@@ -185,6 +256,32 @@ public sealed class ProjectStore(string filePath) : IProjectStore
         using var target = new SqliteConnection(new SqliteConnectionStringBuilder { DataSource = destination, Pooling = false }.ToString());
         await target.OpenAsync(cancellationToken); Db.BackupDatabase(target);
     }, cancellationToken);
+
+    public Task RebindSourceFilesAsync(PhotoSource expected, string location, IReadOnlyList<PreparedRelink> files, CancellationToken ct = default) => WithGate(async () =>
+    {
+        if (files.Count == 0 || files.Select(f => f.Expected.Id).Distinct().Count() != files.Count) throw new ArgumentException("Relink requires distinct matched photographs.");
+        using var tx = Db.BeginTransaction();
+        using (var source = Db.CreateCommand())
+        {
+            source.Transaction = tx;
+            source.CommandText = "UPDATE sources SET location=$location,kind=$kind WHERE id=$id AND location=$expected AND kind NOT LIKE 'drive%'";
+            source.Parameters.AddWithValue("$location", location); source.Parameters.AddWithValue("$id", expected.Id);
+            source.Parameters.AddWithValue("$expected", expected.Location); source.Parameters.AddWithValue("$kind", expected.Id == "mobile-imports" ? "local" : "mobile-folder");
+            if (await source.ExecuteNonQueryAsync(ct) != 1) throw new IOException("The source changed during relinking. Reopen the folder chooser and retry.");
+        }
+        foreach (var file in files)
+        {
+            ct.ThrowIfCancellationRequested();
+            using var update = Db.CreateCommand(); update.Transaction = tx;
+            // Review columns and identity are deliberately preserved, including concurrent review edits.
+            update.CommandText = "UPDATE photos SET path=$path,size=$size,hash=$hash WHERE id=$id AND source_id=$source AND relative_path=$relative AND path=$old";
+            update.Parameters.AddWithValue("$path", file.Path); update.Parameters.AddWithValue("$size", file.Size); update.Parameters.AddWithValue("$hash", file.Hash);
+            update.Parameters.AddWithValue("$id", file.Expected.Id); update.Parameters.AddWithValue("$source", expected.Id);
+            update.Parameters.AddWithValue("$relative", file.Expected.RelativePath); update.Parameters.AddWithValue("$old", file.Expected.Path);
+            if (await update.ExecuteNonQueryAsync(ct) != 1) throw new IOException("A saved photograph changed during relinking. No paths were updated.");
+        }
+        await tx.CommitAsync(ct);
+    }, ct);
 
     public Task RelocateSourceAsync(string sourceId, string newRoot, CancellationToken cancellationToken = default) => WithGate(async () =>
     {

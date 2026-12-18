@@ -34,8 +34,10 @@ public sealed partial class Photo : ObservableObject
     [ObservableProperty] private bool isFavourite;
     [ObservableProperty] private bool isRejected;
     [ObservableProperty] private int rating;
-    [ObservableProperty] private string category = "";
-    [ObservableProperty] private string tags = "";
+    private string category = "";
+    public string Category { get => category; set => SetProperty(ref category, PhotoLabels.Category(value)); }
+    private string tags = "";
+    public string Tags { get => tags; set => SetProperty(ref tags, PhotoLabels.Title(value)); }
     [ObservableProperty] private string colour = "";
     [ObservableProperty] private long selectionOrder;
     [JsonIgnore] public string Summary => (Width > 0 && Height > 0 ? $"{Width:N0} × {Height:N0}" : "Resolution not loaded") + $"  ·  {Size / 1048576d:0.0} MB";

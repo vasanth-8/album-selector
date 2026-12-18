@@ -8,7 +8,7 @@ namespace AlbumSelector.App;
 
 public sealed record PublicDriveRequest(string Link, string? ApiKey, bool RememberKey);
 
-public sealed class PublicDriveWindow : Window
+public sealed class PublicDriveWindow : AlbumSelector.ExportUI.ScreenAwareWindow
 {
     public PublicDriveWindow(bool hasApiKey)
     {

@@ -171,9 +171,12 @@ public sealed class PreviewNavigationTests
             vm.Current = vm.Visible[0]; vm.Current.IsSelected = true; window.Show(); window.UpdateLayout();
             var viewer = new ViewerWindow(vm); viewer.Show(window); viewer.UpdateLayout();
             var tile = window.GetVisualDescendants().OfType<PhotoTile>().Single(); var thumbnail = tile.GetVisualDescendants().OfType<Image>().Single();
-            for (int i = 0; (thumbnail.Source is null || vm.Preview is null) && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
+            // The filmstrip also decodes the original asynchronously. Wait for that reader before replacing the fixture.
+            var stripImage = viewer.GetVisualDescendants().OfType<FilmstripTile>().Single().GetVisualDescendants().OfType<Image>().Single();
+            for (int i = 0; (thumbnail.Source is null || vm.Preview is null || stripImage.Source is null) && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
             var previousThumbnail = thumbnail.Source; var previousPreview = vm.Preview; var original = vm.Current;
             Assert.NotNull(previousThumbnail); Assert.NotNull(previousPreview);
+            Assert.NotNull(stripImage.Source);
             folder.Image("a.jpg", SkiaSharp.SKColors.Red); File.SetLastWriteTimeUtc(original.Path, original.ModifiedUtc.AddSeconds(5));
             await vm.AddFolderAsync(folder.Path);
             for (int i = 0; (thumbnail.Source is null || vm.Preview is null) && i < 100; i++) await Task.Delay(10, TestContext.Current.CancellationToken);

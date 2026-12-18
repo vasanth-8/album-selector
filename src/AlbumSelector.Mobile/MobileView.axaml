@@ -2,11 +2,18 @@
  xmlns:shared="using:AlbumSelector.ExportUI" xmlns:m="using:AlbumSelector.Mobile" xmlns:c="using:AlbumSelector.Core" x:Class="AlbumSelector.Mobile.MobileView" x:DataType="m:MobileWorkspace">
  <Grid RowDefinitions="Auto,Auto,*,Auto,Auto" Margin="12">
   <Grid ColumnDefinitions="*,Auto">
-   <StackPanel><TextBlock Text="Album Selector" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding Counts}" TextWrapping="Wrap" Opacity="0.7" FontSize="11"/></StackPanel>
+   <StackPanel><TextBlock Text="Album Selector" FontSize="20" FontWeight="SemiBold"/><TextBlock Text="{Binding Counts}" TextWrapping="Wrap" Opacity="0.7" FontSize="11"/><Button x:Name="RecentProjectsButton" Content="Recent projects" Click="RecentProjectsClick" Height="32" MinHeight="32" FontSize="11" Padding="8,2" Margin="0,4,0,0" HorizontalAlignment="Left" ToolTip.Tip="Reopen a project, including your autosaved workspace" /><Button x:Name="AppUpdateButton" Content="Update available" IsVisible="False" Click="AppUpdatesClick" MinHeight="32" FontSize="11" Padding="8,2" /></StackPanel>
    <StackPanel Grid.Column="1" Spacing="4" Width="116"><Button Content="Import photos" Click="ImportClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/><Button Content="Open Drive link" Click="OpenDriveClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/></StackPanel>
   </Grid>
   <StackPanel Grid.Row="1"><TextBlock x:Name="GalleryScope" Text="{Binding ViewScope}" TextWrapping="Wrap" MaxHeight="50" FontSize="11" Margin="0,6"/>
-   <TextBox Text="{Binding Search}" PlaceholderText="Search filenames or categories" Margin="0,0,0,12" MinHeight="48"/></StackPanel>
+   <Grid ColumnDefinitions="*,Auto" ColumnSpacing="6" Margin="0,0,0,12">
+    <Grid><TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="Search filenames, categories or tags" Padding="10,6,42,6" MinHeight="48"/>
+     <Button x:Name="ClearSearchButton" IsVisible="{Binding HasSearch}" Click="ClearSearchClick" Width="36" Height="36" MinHeight="0" MinWidth="0" Padding="0" Margin="0,0,4,0" HorizontalAlignment="Right" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" ToolTip.Tip="Clear search" AutomationProperties.Name="Clear search"><Path Data="M0,0 L8,8 M8,0 L0,8" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" Stroke="{Binding $parent[Button].Foreground}" /></Button>
+    </Grid>
+    <ToggleButton x:Name="SortDirectionButton" Grid.Column="1" Content="{Binding SortDirection}" IsChecked="{Binding Descending, Mode=TwoWay}" ToolTip.Tip="{Binding SortDirectionHelp}" AutomationProperties.Name="{Binding SortDirectionHelp}" Padding="8,4" MinHeight="48" />
+   </Grid>
+   <Button Content="{Binding TagFilter, StringFormat='Tag: {0} · clear'}" IsVisible="{Binding HasTagFilter}" Click="ClearTagFilterClick" />
+  </StackPanel>
   <Grid Grid.Row="2" x:Name="ContentGrid" ColumnDefinitions="*" RowDefinitions="*,Auto">
    <ListBox x:Name="Gallery" ItemsSource="{Binding Visible}" SelectedItem="{Binding Current}" MinHeight="60">
     <ListBox.ItemTemplate><DataTemplate x:DataType="c:Photo">
@@ -14,14 +21,15 @@
       <m:MobileTile Width="88" Height="80"/>
       <StackPanel Grid.Column="1" Margin="8,0"><TextBlock Text="{Binding Name}" TextTrimming="CharacterEllipsis"/>
        <TextBlock Text="{Binding Category}" Opacity="0.7"/><TextBlock Text="{Binding Quality, StringFormat='Quality: {0:0.0}/100'}" FontSize="12"/>
+       <shared:ThumbnailMetadata Photo="{Binding}" TagClicked="FilterTagClick" />
        <TextBlock Text="{Binding AnalysisReason}" TextWrapping="Wrap" MaxHeight="40" FontSize="11"/>
       </StackPanel>
       <CheckBox Grid.Column="2" IsChecked="{Binding IsSelected, Mode=TwoWay}" Content="Keep" MinHeight="48"/>
      </Grid>
     </DataTemplate></ListBox.ItemTemplate>
    </ListBox>
-   <ScrollViewer x:Name="Details" IsVisible="{Binding HasCurrent}" Grid.Row="1" MaxHeight="260" HorizontalScrollBarVisibility="Disabled">
-    <StackPanel Spacing="8" Margin="8">
+   <ScrollViewer x:Name="Details" IsVisible="{Binding HasCurrent}" Grid.Row="1" MaxHeight="260" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+    <StackPanel Spacing="8" Margin="8,8,12,8">
      <TextBlock Text="{Binding Current.Name}" FontWeight="SemiBold"/>
      <TextBlock Text="{Binding CurrentPhotoPath}" TextWrapping="Wrap" FontSize="11"/>
      <TextBlock Text="{Binding PreviewSummary}" FontSize="11"/>
@@ -38,12 +46,13 @@
      <UniformGrid Rows="1" Columns="3"><Button Content="Compare" ToolTip.Tip="Compare with the next photograph" Click="CompareClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
       <Button Content="Preferred" ToolTip.Tip="Toggle your preferred photograph" Click="RecommendClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
       <Button Content="Keep/unkeep" Click="KeepClick" Height="40" MinHeight="40" FontSize="12" Padding="6,4" Margin="2" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/></UniformGrid>
-     <TextBox Text="{Binding Current.Category}" PlaceholderText="Category" MinHeight="48"/>
-     <TextBox Text="{Binding Current.Tags}" PlaceholderText="Tags" MinHeight="48"/>
+     <TextBlock Text="ORGANISE" FontSize="11" />
+     <shared:CategoryEntry x:Name="PhotoCategoryEntry" Text="{Binding Current.Category, Mode=TwoWay}" ContextKey="{Binding Current.Id}" Suggestions="{Binding CategorySuggestions}" IsEnabled="{Binding HasCurrent}" />
+     <Button Content="Rename / remove categories" Click="ManageCategoriesClick" HorizontalAlignment="Stretch" />
+     <TextBox x:Name="PhotoTagsInput" Text="{Binding Current.Tags}" PlaceholderText="Tags" MinHeight="48"/>
+     <TextBlock Text="Rating · same star clears" FontSize="11" />
+     <shared:StarRating x:Name="PhotoRating" Value="{Binding Current.Rating, Mode=TwoWay}" IsEnabled="{Binding HasCurrent}" />
      <CheckBox Content="Favourite" IsChecked="{Binding Current.IsFavourite, Mode=TwoWay}" MinHeight="48"/>
-     <CheckBox Content="Rejected" IsChecked="{Binding Current.IsRejected, Mode=TwoWay}" MinHeight="48"/>
-     <TextBox Text="{Binding Current.Colour}" PlaceholderText="Colour label" MinHeight="48"/>
-     <NumericUpDown Value="{Binding Current.Rating}" Minimum="0" Maximum="5" Increment="1" FormatString="0"/>
      <TextBlock Text="{Binding Current.AnalysisReason}" TextWrapping="Wrap"/>
     </StackPanel>
    </ScrollViewer>
@@ -52,7 +61,7 @@
   <UniformGrid Grid.Row="4" Rows="1" Columns="5">
    <Button Content="Sources" Click="SourcesClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
    <Button Content="Gallery" Click="GalleryClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
-   <Button Content="Best Shots" Click="AnalyseClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
+   <Button Content="Analyse" ToolTip.Tip="Run Best Shot Finder; recommendations appear on gallery thumbnails" Click="AnalyseClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
    <Button Content="Selected" Click="SelectedClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
    <Button Content="More" Click="MoreClick" Height="40" MinHeight="40" FontSize="10" Padding="2" Margin="1,0" HorizontalAlignment="Stretch" HorizontalContentAlignment="Center"/>
   </UniformGrid>

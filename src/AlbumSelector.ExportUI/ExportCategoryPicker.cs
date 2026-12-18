@@ -47,7 +47,7 @@ public sealed class ExportCategoryPicker : StackPanel
         string explanation = Options.Mode switch
         {
             CategoryMode.Hierarchy => "Keep all folders beneath the imported source.",
-            CategoryMode.ParentFolder => "Use only the folder directly containing the photograph. If a phone photo picker provides no original folder information, use Assigned category instead; root-level photos stay at the export root.",
+            CategoryMode.ParentFolder => "Use only the folder directly containing the photograph: Wedding/Candid/photo.jpg becomes Candid/photo.jpg. Photos directly inside an imported folder use that folder's name. If a phone photo picker provides no original folder information, use Assigned category instead.",
             CategoryMode.FirstLevel => "Use only the first folder beneath the imported source.",
             CategoryMode.Manual => "Use the category you assigned while reviewing photographs.",
             CategoryMode.Depth => "Keep the first N folders. This replaces the separate first-two-levels option.",

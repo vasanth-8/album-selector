@@ -93,7 +93,7 @@ public class IntegrationTests
         }
         await using var reopened = new ProjectStore(folder.File("backup.albumproject")); await reopened.InitialiseAsync();
         var restored = Assert.Single(await reopened.ReadPhotosAsync()); Assert.Equal(p.Id, restored.Id); Assert.True(restored.IsSelected);
-        Assert.True(restored.IsFavourite); Assert.Equal(5, restored.Rating); Assert.Equal("Family", restored.Category); Assert.Equal("album", restored.Tags); Assert.Equal(3, restored.SelectionOrder);
+        Assert.True(restored.IsFavourite); Assert.Equal(5, restored.Rating); Assert.Equal("Family", restored.Category); Assert.Equal("Album", restored.Tags); Assert.Equal(3, restored.SelectionOrder);
     }
 
     [Fact]
@@ -158,7 +158,7 @@ public class IntegrationTests
         var file = folder.File("test.xlsx"); await new ExportService().FilenameListAsync(file, [a, b], new(CategoryMode.Manual));
         using var doc = SpreadsheetDocument.Open(file, false);
         var sheets = doc.WorkbookPart!.Workbook.Sheets!.Cast<Sheet>().ToArray();
-        Assert.Equal(3, sheets.Select(s => s.Name!.Value!).Distinct(StringComparer.OrdinalIgnoreCase).Count());
+        Assert.Equal(2, sheets.Select(s => s.Name!.Value!).Distinct(StringComparer.OrdinalIgnoreCase).Count());
         Assert.All(doc.WorkbookPart.WorksheetParts.SelectMany(p => p.Worksheet.Descendants<Cell>()), c => Assert.Equal(CellValues.InlineString, c.DataType!.Value));
     }
 

@@ -61,7 +61,7 @@ public sealed class MobileParityTests
         vm.CurrentFolder = null; Assert.Equal(8, vm.Visible.Count);
     }
     [AvaloniaFact]
-    public async Task MobileThumbnailShowsViewingKeepBestAndDuplicateWithoutReloadingTheImage()
+    public async Task MobileThumbnailShowsViewingKeepAndUnifiedBestChoiceWithoutReloadingTheImage()
     {
         using var folder = new TestFolder(); var image = folder.Image();
         await using var vm = new MobileWorkspace(folder.File("workspace"));
@@ -79,7 +79,7 @@ public sealed class MobileParityTests
             Assert.True(Badge("ViewingBadge").IsVisible); Assert.False(Badge("KeepBadge").IsVisible);
             await vm.BulkReviewAsync([vm.Current], p => { p.IsSelected = true; p.BestShotOverride = true; });
             vm.Photos[0].DuplicateGroup = vm.Photos[1].DuplicateGroup = "identical"; vm.Refresh();
-            Assert.True(Badge("KeepBadge").IsVisible); Assert.True(Badge("BestChoiceBadge").IsVisible); Assert.True(Badge("DuplicateBadge").IsVisible);
+            Assert.True(Badge("KeepBadge").IsVisible); Assert.True(Badge("BestChoiceBadge").IsVisible); Assert.DoesNotContain(tile.GetVisualDescendants().OfType<TextBlock>(), b => b.Name == "DuplicateBadge");
             Assert.Same(bitmap, picture.Source); vm.Navigate(1); Assert.False(Badge("ViewingBadge").IsVisible); Assert.True(Badge("KeepBadge").IsVisible);
             await Task.Delay(40, TestContext.Current.CancellationToken); window.UpdateLayout();
             Assert.Equal(0, view.FindControl<ScrollViewer>("Details")!.Offset.Y);
@@ -155,7 +155,7 @@ public sealed class MobileParityTests
         }
         finally { await vm.DisposeAsync(); }
         await using var restored = new MobileWorkspace(root); await restored.InitializeAsync();
-        Assert.All(restored.Photos, p => { Assert.True(p.IsSelected); Assert.Equal("celebration", p.Tags); Assert.NotEmpty(p.Category); });
+        Assert.All(restored.Photos, p => { Assert.True(p.IsSelected); Assert.Equal("Celebration", p.Tags); Assert.NotEmpty(p.Category); });
     }
     [AvaloniaFact]
     public async Task DriveRefreshInvalidatesChangedQualityWithoutLosingReviewsAndCancelStopsAuthorization()

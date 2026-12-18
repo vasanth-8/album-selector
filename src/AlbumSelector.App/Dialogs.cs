@@ -16,7 +16,7 @@ public static class Dialogs
         panel.Children.Add(new ScrollViewer { Content = new TextBlock { Text = message, TextWrapping = Avalonia.Media.TextWrapping.Wrap, LineHeight = 23 } });
         dialog.Content = panel; await dialog.ShowDialog(owner);
     }
-    public static Window Create(string title, double width = 560, double height = 350) => new()
+    public static Window Create(string title, double width = 560, double height = 350) => new AlbumSelector.ExportUI.ScreenAwareWindow()
     { Title = title, Width = width, Height = height, MinWidth = 400, MinHeight = 240, WindowStartupLocation = WindowStartupLocation.CenterOwner };
 
     public static async Task<string?> Prompt(Window owner, string title, string hint, string initial = "")

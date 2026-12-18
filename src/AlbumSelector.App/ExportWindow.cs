@@ -10,7 +10,7 @@ using AlbumSelector.ExportUI;
 
 namespace AlbumSelector.App;
 
-public sealed class ExportWindow : Window
+public sealed class ExportWindow : AlbumSelector.ExportUI.ScreenAwareWindow
 {
     public ExportWindow(MainViewModel vm)
     {
@@ -55,11 +55,12 @@ public sealed class ExportWindow : Window
         list.Click += async (_, _) =>
         {
             string ext = (format.SelectedItem?.ToString() ?? "CSV").ToLowerInvariant();
-            var output = await StorageProvider.SaveFilePickerAsync(new() { Title = "Export filename list", SuggestedFileName = "Album-selection." + ext, DefaultExtension = ext, FileTypeChoices = [new(ext.ToUpperInvariant()) { Patterns = ["*." + ext] }] });
+            var output = await StorageProvider.SaveFilePickerAsync(new() { Title = "Export filename list", ShowOverwritePrompt = true, SuggestedFileName = "Album-selection." + ext, DefaultExtension = ext, FileTypeChoices = [new(ext.ToUpperInvariant()) { Patterns = ["*." + ext] }] });
             if (output?.TryGetLocalPath() is not { } path) return;
             var options = Options(mode);
             bool includeMetadata = detailed.IsChecked == true;
-            await Run(async ct => { await new ExportService().FilenameListAsync(path, photos, options, ct, includeMetadata); progress.Text = $"Exported {photos.Length} filenames to {path}"; });
+            bool replace = File.Exists(path); // Successful save picker return includes its replacement confirmation.
+            await Run(async ct => { await new ExportService().FilenameListAsync(path, photos, options, ct, includeMetadata, overwrite: replace); progress.Text = $"Exported {photos.Length} filenames to {path}"; });
         };
         async Task CopySelectedAsync(bool forcePreview)
         {
@@ -91,15 +92,13 @@ public sealed class ExportWindow : Window
         previewCopy.Click += async (_, _) => await CopySelectedAsync(true);
         contact.Click += async (_, _) =>
         {
-            var output = await StorageProvider.SaveFilePickerAsync(new() { Title = "PDF contact sheet", SuggestedFileName = "Album-contact-sheet.pdf", FileTypeChoices = [new("PDF") { Patterns = ["*.pdf"] }] });
+            var output = await StorageProvider.SaveFilePickerAsync(new() { Title = "PDF contact sheet", ShowOverwritePrompt = true, SuggestedFileName = "Album-contact-sheet.pdf", FileTypeChoices = [new("PDF") { Patterns = ["*.pdf"] }] });
             if (output?.TryGetLocalPath() is not { } path) return;
             var options = Options(mode);
+            bool replace = File.Exists(path);
             await Run(async ct =>
             {
-                ExportService.RejectSourceDestination(path, photos); if (File.Exists(path)) throw new IOException("Choose a new filename.");
-                string temp = path + "." + Guid.NewGuid().ToString("N") + ".partial";
-                try { await Task.Run(() => ExportService.WritePdf(temp, photos, options, true, ct), ct); File.Move(temp, path); }
-                finally { if (File.Exists(temp)) File.Delete(temp); }
+                await new ExportService().ContactSheetAsync(path, photos, options, ct, overwrite: replace);
                 progress.Text = "Contact sheet exported. Drive originals require a local copy for PDF image embedding.";
             });
         };

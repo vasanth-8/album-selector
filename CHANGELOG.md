@@ -1,4 +1,71 @@
+# 1.0.0 — First public release preparation
+
+Shared in-app GitHub updates (startup/manual checks, verified downloads, explicit installation), persistent signing requirements, automatic tag-driven release publication, repository hygiene and illustrated product/release documentation. Accumulated review/preview/source/export/Best choice/project fixes are preserved. Publication and native validation are recorded separately in docs/CONTINUATION.md.
+
+# Album Selector 0.4.35 — One Best choice workflow
+
+- Remove the separate duplicate action, badge and filter on desktop/mobile.
+- Recommend one photograph from similar shots or verified identical originals directly in normal gallery thumbnails.
+- Hash equal-size originals during the same analysis; Drive hashing reuses the staged download.
+- Deterministic representative for equal copies, manual overrides, saved-project compatibility and unchanged Keep/favourite/unique-photo state.
+- General quality mode retains its standalone scoring behavior. All 366 automated tests and formatting checks passed. Windows installer/portable and the Android universal development APK were built and version/signature checked. Native Android API 36 x64 relinked two synthetic identical originals, ran ObjectAndScene analysis (one group, zero failures), showed exactly one star with no duplicate badge/action, retained one Keep selection and restored the star/reviews after restart. The installed APK hash matches the distributed package. Windows packaged startup/restoration/maximize checks passed on the currently connected single monitor at 150% scale. Physical devices, iOS, macOS/Linux, clean-machine installation and broad photographic accuracy are not certified.
+
 # Changelog
+
+## 0.4.34 — recents and desktop exit prompt
+
+- Expose recent/autosaved projects directly on desktop and mobile; persist mobile recent order and omit discovered automatic backup files.
+- Ask on desktop application exit to save a transferable project copy, close with local autosave retained, or cancel; preserve active project/source data and explicit replacement consent.
+
+
+## 0.4.33 — mobile source relinking
+
+- Reconnect moved local originals through the mobile folder picker, preserving saved photo IDs and reviews rather than adding duplicate sources/photos.
+- Preview missing/ambiguous matches, verify streamed originals, back up and atomically rebind paths; roll back on cancellation or changed content.
+
+
+## 0.4.31 — project transfer verification and thumbnail icons
+
+- Verify existing desktop source relocation through saved-project reopen and original export, preserving IDs and review data when source roots change.
+- Remove left-sidebar analysis entries, retain Analyse above the gallery, and use compact best-choice/duplicate thumbnail icons on desktop and mobile.
+
+
+## 0.4.30 — imported folder locations
+
+- View and copy full imported source paths and Drive links from desktop and mobile, with persisted source locations and explicit mobile app-managed/import-location labels.
+
+
+## 0.4.29 — disposable temporary caches
+
+- Move cache files into isolated system-temp sessions, clear on normal exit, and recover abandoned sessions on next launch without disrupting another live instance.
+- Clear generated images on mobile backgrounding while preserving pending export/share staging. Clean recognized legacy cache images; retain persistent project/import data.
+- Retain automatic 30-day expiry and size eviction for long sessions.
+
+## 0.4.28 — HD preview defaults off
+
+- Fresh desktop/mobile settings and legacy settings without the HD field use standard previews. Preserve explicit saved preferences and the Settings toggle.
+- Move Tags above Rating in both desktop/mobile Organise editors, retaining Category first and compact thumbnail metadata.
+
+## 0.4.27 — mixed-DPI movement stability
+
+- Coalesce placement until movement settles, respect native move/resize loops, and follow the actual monitor after initial placement. Remove persistent restored max-track limits.
+- Correct stale maximized native placement without toggling window state. Native movement corrections dropped from 25 to 0 in the repeated transfer test; both maximized transfer directions fill the work area. All 332 tests passed.
+
+## 0.4.26 — maximize/fullscreen constraints
+
+- Remove restored-size caps during maximize/fullscreen and restore them in normal mode. Select the actual monitor for maximized windows.
+- Verify real visible maximized bounds fill the monitor working area, with native restore and additional-monitor checks. All 328 automated tests passed.
+
+## 0.4.25 — constrain the main window to one display
+
+- Fit the restored main workspace to its launch monitor at the current DPI, reserving taskbar/title-bar space. Preserve independent gallery/sidebar scrolling.
+- Choose the monitor from the title-bar origin and add a native startup frame/monitor report to the packaged smoke check.
+
+## 0.4.24 — popup bounds and AI handoff
+
+- Fit all custom desktop popup windows to the current monitor working area with DPI/taskbar/decorations accounted for. Keep forms scrollable and preview grids bounded; use a smaller category-manager default. Shared mobile flyouts respect available host bounds.
+- Add AGENTS.md and thin Claude/Copilot/Cursor entry points. Refresh continuation, implementation/limitations and build guidance; include Cursor rules in source-archive selection.
+- All 314 automated tests and formatting checks passed. Native device/scaled-monitor visual validation remains separate. See docs/RELEASE_NOTES.md for 0.4.15–0.4.23 changes retained in this build and generated versioned reports for package verification.
 
 ## 0.4.14 — shared folder filtering across platform apps
 

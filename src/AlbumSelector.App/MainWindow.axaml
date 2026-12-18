@@ -1,5 +1,5 @@
-<Window xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
-        xmlns:local="using:AlbumSelector.App" xmlns:core="using:AlbumSelector.Core"
+<shared:ScreenAwareWindow xmlns="https://github.com/avaloniaui" xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:local="using:AlbumSelector.App" xmlns:core="using:AlbumSelector.Core" xmlns:shared="using:AlbumSelector.ExportUI"
         x:Class="AlbumSelector.App.MainWindow" x:DataType="local:MainViewModel"
         Title="Album Selector" Width="1440" Height="900" MinWidth="1040" MinHeight="640"
         Background="{DynamicResource ShellBackground}">
@@ -14,6 +14,8 @@
         <StackPanel Grid.Column="2" Orientation="Horizontal" Spacing="8" VerticalAlignment="Center">
           <Button Content="New" Click="NewProject" ToolTip.Tip="New project · Ctrl+N" />
           <Button Content="Open" Click="OpenProject" ToolTip.Tip="Open project · Ctrl+O" />
+          <Button x:Name="AppUpdateButton" Content="Update available" IsVisible="False" Click="AppUpdatesClick" />
+          <Button x:Name="RecentProjectsButton" Content="Recent" Click="RecentProjects" ToolTip.Tip="Reopen recent and autosaved projects" />
           <Button Content="Add folder" Click="AddFolder" />
           <Button Content="Export selection" Classes="accent" Click="ExportSelection" />
         </StackPanel>
@@ -29,31 +31,45 @@
       </Grid.ColumnDefinitions>
       <Border x:Name="Sidebar" Padding="12,20,12,12" ClipToBounds="True" Background="{DynamicResource PanelBackground}" BorderBrush="#303945" BorderThickness="0,0,1,0">
         <Grid RowDefinitions="*,Auto">
-         <ScrollViewer x:Name="SidebarScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto">
-          <StackPanel Spacing="3">
+         <ScrollViewer x:Name="SidebarScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False">
+          <StackPanel Spacing="3" Margin="0,0,8,0">
             <TextBlock Text="LIBRARY" Classes="label" Margin="14,0,0,10" />
             <Button Content="▦   All photographs" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="All photos" Click="ClearFolderFilter" />
             <Button Content="✓   Selected photos" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="Selected" />
             <Button Content="♡   Favourites" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="Favourites" />
-            <Button Content="×   Rejected" Classes="nav" Command="{Binding SetFilterCommand}" CommandParameter="Rejected" />
             <TextBlock Text="TOOLS" Classes="label" Margin="14,20,0,8" />
-            <Button Content="▧   Duplicate Finder" Classes="nav" Command="{Binding FindDuplicatesCommand}" />
-            <Button Content="✧   Best Shot Finder" Classes="nav" Click="BestShots" />
             <Button x:Name="GoogleDriveButton" Content="☁   Google Drive" Classes="nav" Click="ConnectDrive" />
             <Button x:Name="PublicDriveButton" Classes="nav" Click="OpenPublicDrive"><TextBlock Text="↗   Open Drive link" TextWrapping="Wrap" /></Button>
             <TextBlock Text="SOURCES &amp; FOLDERS" Classes="label" Margin="14,20,0,8" />
+            <Button x:Name="ImportedFoldersButton" Content="Imported folders / locations" Click="ShowImportedFolders" HorizontalAlignment="Stretch" ToolTip.Tip="View and copy full imported folder paths and Drive links" />
             <ListBox x:Name="SourceFolders" ItemsSource="{Binding Folders}" SelectedItem="{Binding CurrentFolder}" Background="Transparent" BorderThickness="0" FontSize="11">
+              <ListBox.Styles>
+                <Style Selector="ListBoxItem"><Setter Property="HorizontalContentAlignment" Value="Stretch" /></Style>
+                <Style Selector="Button.folderRemove"><Setter Property="Opacity" Value="0" /></Style>
+                <Style Selector="ListBoxItem:pointerover Button.folderRemove"><Setter Property="Opacity" Value="1" /></Style>
+                <Style Selector="ListBoxItem:focus-within Button.folderRemove"><Setter Property="Opacity" Value="1" /></Style>
+              </ListBox.Styles>
+              <ListBox.ContextMenu><ContextMenu><MenuItem Header="Remove folder from project" Click="RemoveFolder" /></ContextMenu></ListBox.ContextMenu>
               <ListBox.Template>
                 <ControlTemplate>
                   <ItemsPresenter Name="PART_ItemsPresenter" ItemsPanel="{TemplateBinding ItemsPanel}" />
                 </ControlTemplate>
               </ListBox.Template>
-              <ListBox.ItemTemplate><DataTemplate x:DataType="local:FolderItem"><TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding RelativePath}" /></DataTemplate></ListBox.ItemTemplate>
+              <ListBox.ItemTemplate><DataTemplate x:DataType="local:FolderItem">
+                <Grid ColumnDefinitions="*,28" ColumnSpacing="4">
+                  <TextBlock Text="{Binding Label}" ToolTip.Tip="{Binding FullName}" VerticalAlignment="Center" TextTrimming="CharacterEllipsis" ToolTip.ShowDelay="350" />
+                  <Button Grid.Column="1" Classes="folderRemove" Width="28" Height="28" MinWidth="0" MinHeight="0" Padding="0" VerticalAlignment="Center" HorizontalContentAlignment="Center" VerticalContentAlignment="Center" Background="Transparent" BorderThickness="0" Click="RemoveFolder" ToolTip.Tip="Remove this folder from the project" AutomationProperties.Name="Remove folder from project">
+                    <Path Data="M0,0 L8,8 M8,0 L0,8" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" Stroke="{Binding $parent[Button].Foreground}" HorizontalAlignment="Center" VerticalAlignment="Center" />
+                  </Button>
+                </Grid>
+              </DataTemplate></ListBox.ItemTemplate>
             </ListBox>
+            <Button x:Name="RemoveFolderButton" Content="Remove selected folder" Click="RemoveFolder" ToolTip.Tip="Remove the selected source or folder from this project; keep original photographs" HorizontalAlignment="Stretch" />
             <TextBlock Text="CATEGORIES" Classes="label" Margin="14,16,0,4" />
             <ComboBox ItemsSource="{Binding Categories}" SelectedItem="{Binding CurrentCategory}" HorizontalAlignment="Stretch" PlaceholderText="Filter by category" />
-            <TextBox Text="{Binding CategoryInput}" PlaceholderText="New category name" />
+            <shared:CategoryEntry x:Name="BulkCategoryEntry" Text="{Binding CategoryInput, Mode=TwoWay}" Suggestions="{Binding Categories}" CommitOnInput="True" Hint="Type to see matches, or use ▾ to browse all. Choose or type a new name, then click Assign to selected." />
             <Button Content="Assign to selected" Command="{Binding ApplyCategoryCommand}" HorizontalAlignment="Stretch" />
+            <Button Content="Manage categories" Click="ManageCategories" HorizontalAlignment="Stretch" />
           </StackPanel>
          </ScrollViewer>
          <StackPanel Grid.Row="1" Spacing="4" Margin="0,8,0,0">
@@ -65,14 +81,20 @@
       <GridSplitter Grid.Column="1" ResizeDirection="Columns" Background="Transparent" />
       <Grid Grid.Column="2" RowDefinitions="Auto,Auto,*,Auto">
         <StackPanel Margin="24,22,24,14" Spacing="5">
-          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding ViewTitle}" FontSize="27" FontWeight="SemiBold" /><Button Grid.Column="1" Content="Refresh" Click="RefreshSources" ToolTip.Tip="Refresh local and Drive sources · F5" /></Grid>
+          <Grid ColumnDefinitions="*,Auto"><TextBlock Text="{Binding ViewTitle}" FontSize="27" FontWeight="SemiBold" /><StackPanel Grid.Column="1" Orientation="Horizontal" Spacing="6"><Button x:Name="AnalysisMenuButton" Content="Analyse ▾" Click="ShowAnalysisMenu" ToolTip.Tip="Analyse photographs; show best choice icons on gallery thumbnails" /><Button Content="Refresh" Click="RefreshSources" ToolTip.Tip="Refresh local and Drive sources · F5" /></StackPanel></Grid>
           <TextBlock Text="{Binding ViewScope}" Classes="muted" FontSize="12" TextWrapping="Wrap" />
         </StackPanel>
-        <Grid Grid.Row="1" Margin="24,0,24,12" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
-          <TextBox x:Name="SearchBox" Text="{Binding Search}" PlaceholderText="Search filenames, folders, categories or tags" />
+        <Grid Grid.Row="1" Margin="24,0,24,12" RowDefinitions="Auto,Auto" ColumnDefinitions="*,Auto,Auto,Auto" ColumnSpacing="8">
+          <Grid><TextBox x:Name="SearchBox" Text="{Binding Search}" Padding="10,6,38,6" PlaceholderText="Search filenames, folders, categories or tags" />
+            <Button x:Name="ClearSearchButton" IsVisible="{Binding HasSearch}" Click="ClearSearch" HorizontalAlignment="Right" VerticalAlignment="Center" Width="28" Height="28" MinWidth="0" MinHeight="0" Padding="0" Margin="0,0,5,0" Background="Transparent" BorderThickness="0" ToolTip.Tip="Clear search" AutomationProperties.Name="Clear search" HorizontalContentAlignment="Center" VerticalContentAlignment="Center"><Path Data="M0,0 L8,8 M8,0 L0,8" Width="10" Height="10" Stretch="Uniform" StrokeThickness="1.5" Stroke="{Binding $parent[Button].Foreground}" /></Button>
+          </Grid>
           <ComboBox Grid.Column="1" ItemsSource="{Binding Filters}" SelectionChanged="FilterChanged" SelectedIndex="0" />
           <ComboBox Grid.Column="2" ItemsSource="{Binding Sorts}" SelectedItem="{Binding Sort}" />
-          <ToggleButton Grid.Column="3" Content="↓" IsChecked="{Binding Descending}" ToolTip.Tip="Reverse sort" />
+          <ToggleButton x:Name="SortDirectionButton" Grid.Column="3" Content="{Binding SortDirection}" IsChecked="{Binding Descending, Mode=TwoWay}" ToolTip.Tip="{Binding SortDirectionHelp}" AutomationProperties.Name="{Binding SortDirectionHelp}" Padding="8,6" />
+          <StackPanel Grid.Row="1" Grid.ColumnSpan="4" Orientation="Horizontal" Spacing="8" Margin="0,8,0,0" IsVisible="{Binding HasTags}">
+            <ComboBox x:Name="TagFilterPicker" Width="160" ItemsSource="{Binding Tags}" SelectedItem="{Binding TagFilter, Mode=TwoWay}" PlaceholderText="Filter by tag" />
+            <Button Content="All tags" Click="ClearTagFilter" ToolTip.Tip="Clear the tag filter; other filters stay active" />
+          </StackPanel>
         </Grid>
         <Grid Grid.Row="2">
           <ListBox x:Name="Gallery" ItemsSource="{Binding Rows}" Margin="14,0" Background="Transparent" BorderThickness="0" SelectionMode="Single" ScrollViewer.HorizontalScrollBarVisibility="Disabled">
@@ -107,21 +129,20 @@
       </Grid>
       <GridSplitter Grid.Column="3" ResizeDirection="Columns" Background="Transparent" />
       <Border Grid.Column="4" Background="{DynamicResource PanelBackground}" BorderBrush="#303945" BorderThickness="1,0,0,0" Padding="18,22">
-        <ScrollViewer HorizontalScrollBarVisibility="Disabled"><StackPanel Spacing="12">
+        <ScrollViewer x:Name="PhotoDetailsScroll" HorizontalScrollBarVisibility="Disabled" VerticalScrollBarVisibility="Auto" AllowAutoHide="False"><StackPanel Spacing="12" Margin="0,0,8,0">
           <TextBlock Text="PHOTO DETAILS" Classes="label" />
           <Border Background="#10151D" CornerRadius="8" MinHeight="190"><Image Source="{Binding Preview}" MaxHeight="260" Stretch="Uniform" DoubleTapped="PreviewDoubleTapped" /></Border>
           <TextBlock Text="{Binding Current.Name}" FontSize="16" FontWeight="SemiBold" TextWrapping="Wrap" />
           <TextBlock Text="{Binding PreviewStatus}" FontSize="11" TextWrapping="Wrap" Classes="muted" />
           <CheckBox Content="Selected for the album" IsChecked="{Binding Current.IsSelected}" />
           <CheckBox Content="Favourite" IsChecked="{Binding Current.IsFavourite}" />
-          <CheckBox Content="Rejected" IsChecked="{Binding Current.IsRejected}" />
           <Button Content="Open large preview" Click="ShowViewer" HorizontalAlignment="Stretch" />
           <TextBlock Text="ORGANISE" Classes="label" Margin="0,10,0,0" />
-          <TextBlock Text="Rating · 0–5" Classes="muted" FontSize="11" />
-          <NumericUpDown Value="{Binding Current.Rating}" Minimum="0" Maximum="5" Increment="1" FormatString="0" />
-          <TextBox Text="{Binding Current.Category}" PlaceholderText="Category" ToolTip.Tip="Manual category for this photograph" />
-          <TextBox Text="{Binding Current.Tags}" PlaceholderText="Tags, separated by commas" />
-          <TextBox Text="{Binding Current.Colour}" PlaceholderText="Colour label" />
+          <shared:CategoryEntry x:Name="PhotoCategoryEntry" Text="{Binding Current.Category, Mode=TwoWay}" ContextKey="{Binding Current.Id}" Suggestions="{Binding Categories}" IsEnabled="{Binding HasCurrent}" />
+          <Button x:Name="ManagePhotoCategories" Content="Rename / remove categories" Click="ManageCategories" HorizontalAlignment="Stretch" />
+          <TextBox x:Name="PhotoTagsInput" Text="{Binding Current.Tags}" PlaceholderText="Tags, e.g. family, candid" ToolTip.Tip="Searchable keywords. Tags and ratings appear on thumbnails." />
+          <TextBlock Text="Rating · click the same star to clear" Classes="muted" FontSize="11" />
+          <shared:StarRating x:Name="PhotoRating" Value="{Binding Current.Rating, Mode=TwoWay}" IsEnabled="{Binding HasCurrent}" />
           <TextBlock Text="SOURCE" Classes="label" Margin="0,10,0,0" />
           <TextBlock Text="{Binding Current.RelativePath}" TextWrapping="Wrap" FontSize="11" Classes="muted" />
           <TextBlock Text="{Binding Current.Camera}" TextWrapping="Wrap" FontSize="11" Classes="muted" />
@@ -142,4 +163,4 @@
       </Grid>
     </Border>
   </Grid>
-</Window>
+</shared:ScreenAwareWindow>

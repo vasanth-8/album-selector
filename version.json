@@ -1,5 +1,5 @@
 {
-  "version": "0.4.14",
-  "buildNumber": 414,
-  "channel": "development"
+  "version": "1.0.0",
+  "buildNumber": 1000,
+  "channel": "stable"
 }

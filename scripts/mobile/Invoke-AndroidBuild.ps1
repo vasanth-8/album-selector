@@ -67,6 +67,11 @@ if (!$packages) { throw 'Build produced no Android package.' }
 foreach ($extension in @('.apk','.aab')) {
     $candidates = @($packages | Where-Object Extension -eq $extension | Sort-Object LastWriteTimeUtc -Descending)
     if (!$candidates.Count) { continue }
+    # Installable APKs must use the signed output even when using the development certificate.
+    if ($extension -eq '.apk') {
+        $candidates = @($candidates | Where-Object BaseName -Like '*-Signed')
+        if (!$candidates.Count) { throw 'Installable signed APK missing.' }
+    }
     if ($Signed) { $candidates = @($candidates | Where-Object BaseName -Like '*-Signed'); if (!$candidates.Count) { throw 'Signed package missing.' } }
     if (!$Signed -and $Configuration -eq 'Release' -and $extension -eq '.aab') { $candidates = @($candidates | Where-Object BaseName -NotLike '*-Signed') }
     $channel = if ($Signed) { 'signed' } elseif ($extension -eq '.apk' -or $Configuration -eq 'Debug') { 'debug-signed' } else { 'unsigned' }

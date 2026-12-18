@@ -4,6 +4,8 @@
 .idea/
 /artifacts/
 /release/
+/release-assets/
+/uploaded-assets.txt
 TestResults/
 *.albumproject*
 oauth.json

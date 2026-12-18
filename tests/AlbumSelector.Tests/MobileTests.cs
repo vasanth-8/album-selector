@@ -76,7 +76,7 @@ public sealed class MobileTests
         Assert.Equal(1, ReviewSnapshotService.Apply(snapshot, [restored, unrelated], false));
         Assert.True(restored.IsSelected); Assert.True(restored.BestShotOverride); Assert.Equal(5, restored.Rating); Assert.True(unrelated.IsSelected);
         restored.Category = "Keep local";
-        Assert.Equal(0, ReviewSnapshotService.Apply(snapshot, [restored], false)); Assert.Equal("Keep local", restored.Category);
+        Assert.Equal(0, ReviewSnapshotService.Apply(snapshot, [restored], false)); Assert.Equal("Keep Local", restored.Category);
         Assert.Equal(1, ReviewSnapshotService.Apply(snapshot, [restored], true)); Assert.Equal("Wedding", restored.Category);
     }
     [Theory]

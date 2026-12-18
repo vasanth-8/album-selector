@@ -1,5 +1,6 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <ItemGroup>
+    <EmbeddedResource Include="../../update-source.json" LogicalName="AlbumSelector.UpdateSource.json" />
     <ProjectReference Include="../AlbumSelector.Core/AlbumSelector.Core.csproj" />
     <PackageReference Include="Microsoft.Data.Sqlite" />
     <PackageReference Include="MetadataExtractor" />

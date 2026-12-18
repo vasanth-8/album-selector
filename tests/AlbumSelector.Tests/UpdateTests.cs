@@ -28,6 +28,105 @@ public sealed class UpdateTests
             new("0.4.0", new("https://github.com/owner/repo/releases/tag/v0.4.0"), new("https://github.com/owner/repo/releases/download/v0.4.0/release-manifest.json"), new("https://example.com/payload.exe"), package), output));
         Assert.Empty(output.ToArray());
     }
+    [Fact]
+    public async Task InstalledOldVersionFindsStableOnePointZeroAndDownloadsVerifiedInstaller()
+    {
+        using var folder = new TestFolder(); byte[] bytes = [1, 2, 3, 4];
+        using var client = Client(bytes);
+        var service = new ReleaseUpdateService(client, "owner/repo");
+        var update = Assert.IsType<AvailableUpdate>(await service.CheckAsync("0.4.35", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken));
+        Assert.Equal("1.0.0", update.Version);
+        string path = await service.DownloadFileAsync(update, folder.Path, TestContext.Current.CancellationToken);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+        await ReleaseUpdateService.VerifyFileAsync(path, update.Metadata, TestContext.Current.CancellationToken);
+        await File.WriteAllBytesAsync(path, [9, 9, 9, 9], TestContext.Current.CancellationToken);
+        await Assert.ThrowsAsync<InvalidDataException>(() => ReleaseUpdateService.VerifyFileAsync(path, update.Metadata, TestContext.Current.CancellationToken));
+        Assert.Empty(Directory.GetFiles(folder.Path, "*.partial"));
+        Assert.Null(await service.CheckAsync("1.0.0", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData(true, false, "stable")]
+    [InlineData(false, true, "stable")]
+    [InlineData(false, false, "development")]
+    public async Task DefaultFeedExcludesDraftsPrereleasesAndDevelopmentChannels(bool draft, bool prerelease, string channel)
+    {
+        using var client = Client([1, 2], draft: draft, prerelease: prerelease, channel: channel);
+        Assert.Null(await new ReleaseUpdateService(client, "owner/repo").CheckAsync("0.4.35", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken));
+    }
+
+    [Theory]
+    [InlineData("../payload.exe")]
+    [InlineData("folder/payload.exe")]
+    [InlineData("folder\\payload.exe")]
+    public async Task ManifestCannotChooseDestinationPaths(string filename)
+    {
+        using var client = Client([1], filename: filename);
+        Assert.Null(await new ReleaseUpdateService(client, "owner/repo").CheckAsync("0.4.35", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task CorruptDownloadNeverBecomesAnInstallerAndDoesNotReplaceExistingFiles()
+    {
+        using var folder = new TestFolder();
+        using var client = Client([9, 9], declaredBytes: [1, 2]);
+        var service = new ReleaseUpdateService(client, "owner/repo");
+        var update = (await service.CheckAsync("0.4.35", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken))!;
+        await Assert.ThrowsAsync<InvalidDataException>(() => service.DownloadFileAsync(update, folder.Path, TestContext.Current.CancellationToken));
+        Assert.Empty(Directory.GetFiles(folder.Path));
+        using var valid = Client([1, 2]); var validService = new ReleaseUpdateService(valid, "owner/repo");
+        update = (await validService.CheckAsync("0.4.35", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken))!;
+        File.WriteAllText(folder.File(update.Metadata.Filename), "previous download");
+        await Assert.ThrowsAsync<IOException>(() => validService.DownloadFileAsync(update, folder.Path, TestContext.Current.CancellationToken));
+        Assert.Equal("previous download", File.ReadAllText(folder.File(update.Metadata.Filename)));
+        Assert.Empty(Directory.GetFiles(folder.Path, "*.partial"));
+    }
+
+    [Fact]
+    public async Task NewestVersionWinsRatherThanGithubListOrder()
+    {
+        using var client = Client([1], includeOlderFirst: true);
+        Assert.Equal("1.0.0", (await new ReleaseUpdateService(client, "owner/repo").CheckAsync("0.4.0", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken))!.Version);
+    }
+
+    [Fact]
+    public void UpdateSettingsPersistAndUseTheDistributedRepository()
+    {
+        using var folder = new TestFolder(); var settings = UpdatePreferences.Load(folder.Path);
+        Assert.Equal("vasanth-8/album-selector", settings.Repository); Assert.True(settings.CheckOnStartup); Assert.False(settings.IncludePrereleases);
+        settings.CheckOnStartup = false; settings.IncludePrereleases = true; settings.Save(folder.Path);
+        var restored = UpdatePreferences.Load(folder.Path); Assert.False(restored.CheckOnStartup); Assert.True(restored.IncludePrereleases);
+    }
+
+    private static HttpClient Client(byte[] bytes, byte[]? declaredBytes = null, bool draft = false, bool prerelease = false,
+        string channel = "stable", string filename = "AlbumSelector-Windows-x64-v1.0.0-Setup.exe", bool includeOlderFirst = false)
+    {
+        const string root = "https://github.com/owner/repo/releases/";
+        var package = new ReleasePackage("Windows", "x64", "exe", filename, (declaredBytes ?? bytes).Length,
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(declaredBytes ?? bytes)), "Windows 10", "unsigned", "built");
+        object Release(string version) => new
+        {
+            tag_name = "v" + version,
+            html_url = root + "tag/v" + version,
+            draft,
+            prerelease,
+            assets = new[] { new { name = "release-manifest.json", browser_download_url = root + "download/v" + version + "/release-manifest.json" },
+                new { name = filename, browser_download_url = root + "download/v" + version + "/" + Uri.EscapeDataString(filename) } }
+        };
+        return new HttpClient(new Replies(request =>
+        {
+            string url = request.RequestUri!.ToString();
+            if (url.Contains("api.github.com")) return System.Net.Http.Json.JsonContent.Create(includeOlderFirst ? new[] { Release("0.5.0"), Release("1.0.0") } : new[] { Release("1.0.0") });
+            if (url.EndsWith("release-manifest.json")) return System.Net.Http.Json.JsonContent.Create(new ReleaseManifest(url.Contains("v0.5.0") ? "0.5.0" : "1.0.0", channel, [package]));
+            return new ByteArrayContent(bytes);
+        }));
+    }
+    private sealed class Replies(Func<HttpRequestMessage, HttpContent> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = reply(request) });
+    }
+
     private sealed class NeverSend : HttpMessageHandler
     {
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) => throw new InvalidOperationException("Network must not be contacted.");

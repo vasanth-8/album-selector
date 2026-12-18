@@ -1,6 +1,7 @@
 using AlbumSelector.Core;
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Data;
 using Avalonia.Input;
 using Avalonia.Interactivity;
@@ -24,7 +25,6 @@ public sealed class PhotoTile : UserControl
     private readonly Border currentFrame;
     private readonly TextBlock viewing;
     private readonly TextBlock bestChoice;
-    private readonly TextBlock duplicate;
     private readonly Border bestFrame;
     public bool IsCurrentPhoto { get; private set; }
     public PhotoTile()
@@ -44,10 +44,13 @@ public sealed class PhotoTile : UserControl
             IsVisible = false
         };
         preview.Children.Add(viewing);
+        viewing.VerticalAlignment = VerticalAlignment.Bottom;
+        var favourite = new AlbumSelector.ExportUI.FavouriteButton { HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(6) };
+        favourite.Bind(ToggleButton.IsCheckedProperty, new Binding("IsFavourite") { Mode = BindingMode.TwoWay }); preview.Children.Add(favourite);
         bestChoice = new TextBlock
         {
             Name = "BestChoiceBadge",
-            Text = "★ Best choice",
+            Text = "★",
             FontSize = 11,
             FontWeight = FontWeight.SemiBold,
             Foreground = Brushes.White,
@@ -58,25 +61,13 @@ public sealed class PhotoTile : UserControl
             Margin = new Thickness(6),
             IsVisible = false
         };
+        Avalonia.Automation.AutomationProperties.SetName(bestChoice, "Best choice");
         preview.Children.Add(bestChoice);
-        duplicate = new TextBlock
-        {
-            Name = "DuplicateBadge",
-            Text = "Duplicate",
-            FontSize = 11,
-            FontWeight = FontWeight.SemiBold,
-            Foreground = Brushes.White,
-            Background = new SolidColorBrush(Color.Parse("#8B411C")),
-            Padding = new Thickness(6, 3),
-            HorizontalAlignment = HorizontalAlignment.Left,
-            VerticalAlignment = VerticalAlignment.Top,
-            Margin = new Thickness(6),
-            IsVisible = false
-        };
-        ToolTip.SetTip(duplicate, "An identical copy of this photograph exists in this project. Originals are unchanged.");
-        preview.Children.Add(duplicate);
         bestFrame = new Border { Name = "BestChoiceFrame", BorderThickness = new Thickness(2), BorderBrush = Brushes.Transparent, Child = preview };
-        var stack = new StackPanel(); stack.Children.Add(bestFrame); stack.Children.Add(check); stack.Children.Add(name);
+        var metadata = new AlbumSelector.ExportUI.ThumbnailMetadata { Margin = new Thickness(8, 0, 8, 6) };
+        metadata.Bind(AlbumSelector.ExportUI.ThumbnailMetadata.PhotoProperty, new Binding());
+        metadata.TagClicked += (_, e) => owner?.ToggleTagFilter(e.Tag);
+        var stack = new StackPanel(); stack.Children.Add(bestFrame); stack.Children.Add(check); stack.Children.Add(name); stack.Children.Add(metadata);
         var border = new Border { CornerRadius = new CornerRadius(9), BorderThickness = new Thickness(1), Padding = new Thickness(3), Child = stack };
         border.Bind(Border.BackgroundProperty, this.GetResourceObservable("TileBackground"));
         border.Bind(Border.BorderBrushProperty, new Binding("IsSelected") { Converter = SelectedBrushConverter.Instance });
@@ -90,7 +81,7 @@ public sealed class PhotoTile : UserControl
             if (e.GetCurrentPoint(this).Properties.IsLeftButtonPressed && DataContext is Photo p && this.FindAncestorOfType<MainWindow>() is { } window)
             {
                 window.ViewModel.Current = p;
-                bool checkbox = e.Source is Control control && (control is CheckBox || control.FindAncestorOfType<CheckBox>() is not null);
+                bool checkbox = e.Source is Control control && (control is Button or ToggleButton || control.FindAncestorOfType<Button>() is not null || control.FindAncestorOfType<ToggleButton>() is not null);
                 if (e.ClickCount == 2 && !checkbox) window.OpenViewer();
             }
         }, RoutingStrategies.Tunnel);
@@ -105,13 +96,11 @@ public sealed class PhotoTile : UserControl
     {
         bool recommended = DataContext is Photo photo && owner?.IsBestChoice(photo) == true;
         bestChoice.IsVisible = recommended;
-        bool duplicated = DataContext is Photo candidate && owner?.IsDuplicate(candidate) == true;
-        duplicate.IsVisible = duplicated;
-        bestFrame.BorderBrush = recommended ? new SolidColorBrush(Color.Parse("#51BB87")) : duplicated ? new SolidColorBrush(Color.Parse("#DC854C")) : Brushes.Transparent;
+        bestFrame.BorderBrush = recommended ? new SolidColorBrush(Color.Parse("#51BB87")) : Brushes.Transparent;
         if (DataContext is Photo p)
         {
             ToolTip.SetTip(this, $"{p.SourceName} / {p.RelativePath}\nSpace to select · Double-click to preview");
-            ToolTip.SetTip(bestChoice, (p.BestShotOverride ? "Your preferred photograph" : "Highest-ranked photograph in this similar-photo group") + $" · {p.Quality:0.#}/100\n" + p.AnalysisReason);
+            ToolTip.SetTip(bestChoice, ThumbnailStatus.Explanation(p) + (p.Quality.HasValue ? $" · {p.Quality:0.#}/100\n" : "\n") + p.AnalysisReason);
         }
     }
     private void OwnerChanged(object? sender, PropertyChangedEventArgs e) { if (e.PropertyName == nameof(MainViewModel.Current)) UpdateCurrent(); }

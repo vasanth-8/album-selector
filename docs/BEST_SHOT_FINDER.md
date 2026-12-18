@@ -13,6 +13,12 @@ The same review pipeline assesses portraits, couples, groups, animals, products,
 
 Choose the mode, hardware setting, weights and moment window before analysis. Settings persist in preferences and apply to subsequent analysis runs.
 
+## One Best choice workflow
+
+The normal gallery shows one ★ per recommended group. Separate duplicate actions, badges and filters are removed on desktop/mobile. The same analysis hashes equal-size originals with SHA-256 and combines verified identical copies with content-aware similar groups. Exact identity can cross source/folder/time boundaries and the feature candidate window; it does not rely on face detection. Drive hashing reuses the staged original rather than downloading it again. General image-quality mode remains a standalone scoring mode and retains previous groups.
+
+Equal copies use a deterministic name/ID tie break, with no claimed quality advantage. Manual overrides take precedence. Legacy saved duplicate groups also yield a single representative. Keep/favourite state and unique photographs are unchanged. Hashing streams bounded buffers; group photo references and hash strings scale with collection size. Near-similar matching still uses bounded feature anchors.
+
 ## Content evidence and grouping
 
 NanoDet detects persons, animals and objects independently of faces. YuNet/SFace supply optional face regions and embeddings. MobileNetV2 supplies centred, L2-normalised classification-logit vectors for full scenes and subject crops. These are compact semantic representations, not a specialised instance-retrieval model.

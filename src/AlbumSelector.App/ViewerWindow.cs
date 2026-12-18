@@ -14,7 +14,7 @@ using Avalonia.Controls.Primitives;
 
 namespace AlbumSelector.App;
 
-public sealed class ViewerWindow : Window
+public sealed class ViewerWindow : AlbumSelector.ExportUI.ScreenAwareWindow
 {
     private readonly MainViewModel vm;
     private readonly AlbumSelector.ExportUI.PhotoViewport viewport = new();
@@ -81,7 +81,7 @@ public sealed class ViewerWindow : Window
         filmstrip.SelectionChanged += (_, _) =>
         { if (!synchronizing && !vm.IsRefreshingView && filmstrip.SelectedItem is Photo photo) vm.Current = photo; };
         Grid.SetRow(filmstrip, 3); grid.Children.Add(filmstrip);
-        Content = grid; image.Bind(Image.SourceProperty, new Binding("Preview"));
+        Content = grid; viewport.Bind(AlbumSelector.ExportUI.PhotoViewport.SourceProperty, new Binding("Preview"));
         vm.PreviewChanged += Resize; vm.PropertyChanged += ModelChanged; vm.ViewRefreshed += RefreshNavigation;
         scroll.SizeChanged += (_, _) => Resize();
         Closed += (_, _) => { vm.SetAdjacentPreloading(false); vm.PreviewChanged -= Resize; vm.PropertyChanged -= ModelChanged; vm.ViewRefreshed -= RefreshNavigation; };

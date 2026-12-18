@@ -185,17 +185,17 @@ public static class CopyConflictDialogs
             cancel.Click += (_, _) => done(null);
         });
     }
-    public static Task<T> ShowAsync<T>(Control anchor, Control view, Action<Action<T>> bind, string title = "Export conflict resolution")
+    public static Task<T> ShowAsync<T>(Control anchor, Control view, Action<Action<T>> bind, string title = "Export conflict resolution", double width = 760, double height = 760)
     {
         var completion = new TaskCompletionSource<T>(TaskCreationOptions.RunContinuationsAsynchronously);
         var top = TopLevel.GetTopLevel(anchor)!;
         if (top is Window owner)
         {
-            var dialog = new Window
+            var dialog = new ScreenAwareWindow
             {
                 Title = title,
-                Width = 760,
-                Height = 760,
+                Width = width,
+                Height = height,
                 MinWidth = 420,
                 MinHeight = 400,
                 WindowStartupLocation = WindowStartupLocation.CenterOwner,
@@ -207,7 +207,7 @@ public static class CopyConflictDialogs
         }
         else
         {
-            var flyout = new Flyout { Content = new ScrollViewer { Content = view, MaxHeight = Math.Max(240, top.Bounds.Height - 70), MaxWidth = Math.Max(260, top.Bounds.Width - 30) } };
+            var flyout = new Flyout { Content = new ScrollViewer { Content = view, AllowAutoHide = false, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, VerticalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Auto, MaxHeight = Math.Max(1, top.Bounds.Height - 40), MaxWidth = Math.Max(1, top.Bounds.Width - 24) } };
             bind(result => { completion.TrySetResult(result); flyout.Hide(); });
             flyout.Closed += (_, _) => completion.TrySetResult(default!); flyout.ShowAt(anchor);
         }
