@@ -31,7 +31,7 @@ Repository variable: `ANDROID_SIGNER_SHA256`, lowercase hexadecimal fingerprint 
 
 ## Exact tags and the initial failed attempt
 
-The first pushed tag `v1.0.0` at fe13163 failed pre-publication CI. It remains immutable evidence. Corrected 1.0.0 uses a new plain `1.0.0` tag; the app/legacy update parser accepts both forms. Future releases normally use `vVERSION`. The workflow accepts only an exact `vVERSION` or `VERSION` tag matching version.json, and publishes that actual tag. Manual dispatch must target the matching tag, not an unrelated branch. Never move an existing public tag to hide a failed run.
+The first pushed tag `v1.0.0` at fe13163 failed pre-publication CI. It remains immutable evidence. Corrected 1.0.0 uses a new plain `1.0.0` tag; the app/legacy update parser accepts both forms. Future releases normally use `vVERSION`. The workflow accepts only an exact `vVERSION` or `VERSION` tag matching version.json, and publishes that actual tag. Manual publishing must target the matching tag, not an unrelated branch. Manual dispatch defaults to a non-publishing package preflight and can target main. Never move an existing public tag to hide a failed run.
 
 ## Ordered release steps
 
@@ -65,3 +65,5 @@ If a normal first source push fails during a chunked HTTP upload despite verifie
 When deliberately refreshing runtime-specific lock graphs, pass `-p:RuntimeIdentifier=RID` explicitly. A restore using only `-r` can set the plural RuntimeIdentifiers early and overwrite a neutral lock path selected before the singular property exists. Refresh neutral CPU/DirectML graphs last and verify locked restore; do not delete/reuse the wrong variant to hide NU1004.
 
 CI recovery references: [ONNX 1.24.1 Linux packaging defect](https://github.com/microsoft/onnxruntime/issues/27263), [retired macOS 14 runner](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/). CPU and DirectML now use 1.24.3, with refreshed neutral and runtime graphs.
+
+Before creating a new immutable tag, run the full package preflight: `gh workflow run release.yml --ref main -f version=1.0.0 -F publish=false`. It runs the same mandatory platform jobs and produces a one-day validated package artifact, with no GitHub Release created. Fix any failures on main first. Then create the exact version tag; the normal tag event publishes only after its own checks succeed. Superseded branch test/mobile runs are cancelled automatically to avoid wasting runner capacity.

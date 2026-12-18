@@ -8,6 +8,11 @@ on:
         description: Exact version in version.json (without v)
         required: true
         type: string
+      publish:
+        description: Publish from an exact version tag (false runs package preflight only)
+        required: false
+        default: false
+        type: boolean
 permissions:
   contents: read
 concurrency:
@@ -20,6 +25,7 @@ jobs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
       tag: ${{ steps.version.outputs.tag }}
+      publish: ${{ steps.version.outputs.publish }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -33,12 +39,15 @@ jobs:
           REQUESTED_VERSION: ${{ inputs.version }}
           REF_NAME: ${{ github.ref_name }}
           EVENT_NAME: ${{ github.event_name }}
+          PUBLISH_REQUESTED: ${{ inputs.publish }}
         run: |
           ./set_version.ps1 -Check
           $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
           if ($env:EVENT_NAME -eq 'push' -and $env:REF_NAME -notin @("v$version", $version)) { throw 'Tag does not match authoritative version.' }
           if ($env:EVENT_NAME -eq 'workflow_dispatch' -and $env:REQUESTED_VERSION -ne $version) { throw 'Requested version mismatch.' }
-          if ($env:REF_NAME -notin @("v$version", $version)) { throw 'Run releases from an exact matching version tag, not a branch.' }
+          $publish = $env:EVENT_NAME -eq 'push' -or $env:PUBLISH_REQUESTED -eq 'true'
+          if ($publish -and $env:REF_NAME -notin @("v$version", $version)) { throw 'Publish only from an exact matching version tag, not a branch.' }
+          "publish=$($publish.ToString().ToLowerInvariant())" >> $env:GITHUB_OUTPUT
           "tag=$env:REF_NAME" >> $env:GITHUB_OUTPUT
           $source = (Get-Content update-source.json -Raw | ConvertFrom-Json).repository
           if ($source -ne $env:GITHUB_REPOSITORY) { throw 'Embedded update repository must match this GitHub repository.' }
@@ -224,6 +233,7 @@ jobs:
           Copy-Item docs/RELEASE_NOTES.md,docs/PLATFORM_COMPATIBILITY.md,KNOWN_LIMITATIONS.md,PRIVACY.md,SECURITY.md release-assets
           ./scripts/release/New-ReleaseManifest.ps1 -Directory release-assets
       - name: Upload assets as a draft, then publish
+        if: needs.validate.outputs.publish == 'true'
         env:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
@@ -240,3 +250,11 @@ jobs:
           else
             gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
           fi
+      - name: Save validated preflight packages
+        if: needs.validate.outputs.publish != 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-preflight-${{ needs.validate.outputs.version }}
+          path: release-assets
+          retention-days: 1
+          if-no-files-found: error
