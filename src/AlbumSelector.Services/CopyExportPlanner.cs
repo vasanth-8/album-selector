@@ -14,7 +14,7 @@ public static class CopyExportPlanner
         if (!Enum.IsDefined(options.Policy) || !Enum.IsDefined(options.RenameStrategy)) throw new ArgumentException("Invalid conflict options.");
         if (photos.Select(p => p.Id).Distinct().Count() != photos.Count) throw new ArgumentException("Photograph IDs must be unique.");
         if (options.RenameStrategy == ConflictRenameStrategy.CustomTemplate) ValidateTemplate(options.Template);
-        string root = archive ? "Photos" : Path.GetFullPath(destination);
+        string root = archive ? "Photos" : ExportService.NormalizeExportPath(destination);
         if (!archive) ExportService.RejectReparseAncestors(root);
         rules ??= archive ? new(false, true) : ProbeNameRules(root);
         var snapshot = photos.Select(CopySource.From).ToArray();
@@ -37,7 +37,7 @@ public static class CopyExportPlanner
         var reserved = new HashSet<string>(requested.Select(rules.Key));
         reserved.UnionWith(inventory.Keys);
         var allocated = new Dictionary<string, CopyPlanEntry>();
-        var sources = snapshot.Where(p => p.DriveId is null).Select(p => rules.Key(Path.GetFullPath(p.Path))).ToHashSet();
+        var sources = snapshot.Where(p => p.DriveId is null).Select(p => rules.Key(ExportService.NormalizeExportPath(p.Path))).ToHashSet();
         var hashes = new Dictionary<string, string>();
         var entries = new List<CopyPlanEntry>(photos.Count);
         var priorGroups = new Dictionary<string, List<CopyPlanEntry>>();

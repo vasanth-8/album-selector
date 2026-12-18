@@ -196,8 +196,8 @@
       },
       "Microsoft.ML.OnnxRuntime.Managed": {
         "type": "Transitive",
-        "resolved": "1.24.3",
-        "contentHash": "XWyszzywN+uuMEEPzrTYLSKM2TJKOGHsjcq0ZY+AeaqJpPB7xi0OikxXhXTc7fcOJ8K0oqvD0dk86fROm3TaRA==",
+        "resolved": "1.23.2",
+        "contentHash": "HtlQuzmVrqhnkmwfmkQ+2re8xPxtVmeLRQaYSJ3pXfzKs4b36+yBfa/LnDuzfX1bGcyWn/McKxmbY87TCAmo1Q==",
         "dependencies": {
           "System.Numerics.Tensors": "9.0.0"
         }
@@ -426,9 +426,9 @@
           "DocumentFormat.OpenXml": "[3.3.0, )",
           "MetadataExtractor": "[2.9.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",
-          "Microsoft.ML.OnnxRuntime": "[1.24.3, )",
-          "SkiaSharp": "[3.119.1, )",
-          "SkiaSharp.NativeAssets.Linux": "[3.119.1, )",
+          "Microsoft.ML.OnnxRuntime": "[1.23.2, )",
+          "SkiaSharp": "[3.119.4, )",
+          "SkiaSharp.NativeAssets.Linux": "[3.119.4, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
         }
       },
@@ -512,16 +512,16 @@
       },
       "Microsoft.ML.OnnxRuntime": {
         "type": "CentralTransitive",
-        "requested": "[1.24.3, )",
-        "resolved": "1.24.3",
-        "contentHash": "ws4qKjGTa7ihH5u3083kehnIBCkQ9hcbHQrp0l+pwlTvRhQZltSs3PFxxS8nKRakIQKVcYyzAupVHUjYH0yvIg==",
+        "requested": "[1.23.2, )",
+        "resolved": "1.23.2",
+        "contentHash": "849xImRO0vxDH7DNlg/FAVGExKfjN1r2CIZevZGI5JQCoOj+0T23ShqPEgu5mLTwElot5X7V0qkO0jUz/yJZbA==",
         "dependencies": {
-          "Microsoft.ML.OnnxRuntime.Managed": "1.24.3"
+          "Microsoft.ML.OnnxRuntime.Managed": "1.23.2"
         }
       },
       "SkiaSharp": {
         "type": "CentralTransitive",
-        "requested": "[3.119.1, )",
+        "requested": "[3.119.4, )",
         "resolved": "3.119.4",
         "contentHash": "53NOSUZ1Us+91Sm0uCkIivh/k7jOowRErZT2sIWwPFN9mLUvdxnE6rS4sWo4255+Rd2MWUSF+j0NMZHD6Cke+Q==",
         "dependencies": {
@@ -531,7 +531,7 @@
       },
       "SkiaSharp.NativeAssets.Linux": {
         "type": "CentralTransitive",
-        "requested": "[3.119.1, )",
+        "requested": "[3.119.4, )",
         "resolved": "3.119.4",
         "contentHash": "UAyVzbqNfZsZbKbzj68zXLyUyF/SbTKmzTfOO6qDu++dtIUMMTzPBe8oOuzU/DiewpfKoUUlOSsJmqWc6blxBw=="
       },

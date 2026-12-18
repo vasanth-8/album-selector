@@ -14,10 +14,10 @@ public static class PlannedCopyExporter
         if (plan.RequiresReview && !plan.Confirmed) throw new InvalidOperationException("Review batch conflicts before copying.");
         if (plan.Entries.Any(e => e.Action == CopyDisposition.Overwrite) && !plan.OverwriteAuthorized)
             throw new InvalidOperationException("Explicit overwrite confirmation is required.");
-        string root = Path.GetFullPath(plan.Destination);
+        string root = ExportService.NormalizeExportPath(plan.Destination);
         ExportService.RejectReparseAncestors(root);
         Directory.CreateDirectory(root);
-        var sourcePaths = plan.Entries.Where(e => e.Source.DriveId is null).Select(e => plan.NameRules.Key(Path.GetFullPath(e.Source.Path))).ToHashSet();
+        var sourcePaths = plan.Entries.Where(e => e.Source.DriveId is null).Select(e => plan.NameRules.Key(ExportService.NormalizeExportPath(e.Source.Path))).ToHashSet();
         var reserved = plan.Entries.Select(e => plan.NameRules.Key(e.ProposedPath)).ToHashSet();
         var written = new HashSet<string>();
         var results = new List<CopyExportResult>();
@@ -174,11 +174,11 @@ public static class PlannedCopyExporter
 
     internal static void RejectSourceTreeOverwrite(string destination, IEnumerable<CopySource> sources)
     {
-        var comparison = OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
-        string target = Path.GetFullPath(destination);
+        var comparison = OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal;
+        string target = ExportService.NormalizeExportPath(destination);
         foreach (var source in sources.Where(s => s.DriveId is null))
         {
-            string path = Path.GetFullPath(source.Path);
+            string path = ExportService.NormalizeExportPath(source.Path);
             string suffix = source.RelativePath.Replace('/', Path.DirectorySeparatorChar).Replace('\\', Path.DirectorySeparatorChar);
             string root = path.EndsWith(Path.DirectorySeparatorChar + suffix, comparison) ? path[..^(suffix.Length)] : Path.GetDirectoryName(path)! + Path.DirectorySeparatorChar;
             if (target.StartsWith(root, comparison)) throw new IOException("Overwriting within a source folder is blocked. Choose an export destination outside the source folders.");

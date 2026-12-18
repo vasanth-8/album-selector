@@ -52,8 +52,10 @@ public sealed class ShellLayoutTests
     [AvaloniaFact]
     public async Task ClickingUnconfiguredDriveShowsReadableHelpWithoutStartingAuthentication()
     {
-        Assert.False(File.Exists(Path.Combine(AppContext.BaseDirectory, "oauth.json")));
-        var window = new MainWindow(); window.Show();
+        using var folder = new TestFolder();
+        var model = new MainViewModel(driveConfigurationFile: folder.File("unconfigured.json"));
+        Assert.False(File.Exists(model.DriveConfigurationFile));
+        var window = new MainWindow(model); window.Show();
         window.FindControl<Button>("GoogleDriveButton")!.RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
         for (int i = 0; !window.OwnedWindows.OfType<DriveSetupWindow>().Any() && i < 50; i++) await Task.Delay(10, TestContext.Current.CancellationToken);
         var setup = Assert.Single(window.OwnedWindows.OfType<DriveSetupWindow>());

@@ -7,7 +7,13 @@ task="${1:-build}"
 rid="${RUNTIME:-iossimulator-arm64}"
 project=src/AlbumSelector.iOS/AlbumSelector.iOS.csproj
 case "$task" in
- setup) xcodebuild -version; dotnet workload restore "$project" ;;
+ setup)
+  xcodebuild -version
+  # Pin the workload set supporting the runner's Xcode 26.6, rather than silently
+  # installing a newer iOS SDK which requires an unavailable Xcode release.
+  dotnet workload install ios --version "${IOS_WORKLOAD_VERSION:-10.0.401}"
+  dotnet workload restore "$project" --skip-manifest-update
+  ;;
  build|package)
   if [[ "$rid" == ios-arm64 ]]; then
     [[ -n "${APPLE_SIGNING_KEY:-}" && -n "${APPLE_PROVISIONING_PROFILE:-}" ]] || { echo 'Device archives require configured Apple signing. Use a simulator RID for development.' >&2; exit 1; }

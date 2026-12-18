@@ -31,9 +31,10 @@ public partial class MainWindow : ScreenAwareWindow
     private bool currentScrollQueued;
     private bool focusCurrentPhoto;
     private Photo? trackedCurrentPhoto;
-    public MainWindow()
+    public MainWindow() : this(new MainViewModel()) { }
+    public MainWindow(MainViewModel model)
     {
-        ViewModel = new(); DataContext = ViewModel;
+        ViewModel = model; DataContext = ViewModel;
         AvaloniaXamlLoader.Load(this);
         Width = Math.Clamp(ViewModel.Preferences.Width, 1040, 2400); Height = Math.Clamp(ViewModel.Preferences.Height, 640, 1600);
         ApplyTheme(ViewModel.Preferences.Theme);
@@ -317,7 +318,7 @@ public partial class MainWindow : ScreenAwareWindow
 
     private async void ConnectDrive(object? sender, RoutedEventArgs e) => await Guard(async () =>
     {
-        string configuration = GoogleDriveService.OAuthConfigurationFile;
+        string configuration = ViewModel.DriveConfigurationFile;
         try { await GoogleDriveService.ReadConfigurationAsync(configuration); }
         catch (InvalidOperationException)
         {

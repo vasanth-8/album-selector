@@ -6,7 +6,7 @@ This is the ordered procedure for maintainers and AI tools. Read [AGENTS.md](../
 
 Public repository: **vasanth-8/album-selector**. It is not sufficient to push code: the tag workflow must complete and publish assets. The repository has been created; package updates remain unavailable until its corrected release workflow succeeds and publishes the manifest/assets. `update-source.json` is embedded into shared Services for all native hosts. It must equal the actual GitHub repository. Public releases are intentional: app users need no GitHub login or embedded token.
 
-The requested first release is **1.0.0**, corrected build **1001**, channel **stable**. This version label does not certify unfinished platform features. Read the compatibility/limitations reports before distribution.
+The requested first release is **1.0.0**, corrected build **1002**, channel **stable**. This version label does not certify unfinished platform features. Read the compatibility/limitations reports before distribution.
 
 ## One-time GitHub setup
 
@@ -36,7 +36,7 @@ The first pushed tag `v1.0.0` at fe13163 failed pre-publication CI. It remains i
 ## Ordered release steps
 
 1. Inspect `git status --short`, preserve all intended source changes and inspect the diff. Run `./scripts/release/Test-RepositoryReadiness.ps1`. Review screenshots and fixture licences. No real user photos, databases, tokens or keys belong in Git.
-2. Set the version with `./set_version.ps1 -Version 1.0.0 -BuildNumber 1001 -Channel stable`. Future releases must use a higher build number, for example 1.0.1/build1002. Do not hand-edit `Version.props`.
+2. Set the version with `./set_version.ps1 -Version 1.0.0 -BuildNumber 1002 -Channel stable`. Future releases must use a higher build number, for example 1.0.1/build1003. Do not hand-edit `Version.props`.
 3. Update current release notes, product guide and handoff. Keep verification dates/builds explicit; historical screenshots/reports do not verify the new binary.
 4. Restore/setup dependencies and models. Run focused tests, `dotnet format whitespace AlbumSelector.sln --no-restore`, `./test.ps1`, and affected native-host builds. Run Android and Windows restores/builds sequentially in one checkout. Validate platform packages/versions/signatures and native behavior separately. See [build guide](BUILD_GUIDE.md).
 5. Review and commit the intended source/doc files explicitly. Do not use a force push or blindly stage ignored artifacts. Include new untracked implementation files and `update-source.json`; an old commit alone will omit the accumulated local fixes.
@@ -67,3 +67,5 @@ When deliberately refreshing runtime-specific lock graphs, pass `-p:RuntimeIdent
 CI recovery references: [ONNX 1.24.1 Linux packaging defect](https://github.com/microsoft/onnxruntime/issues/27263), [retired macOS 14 runner](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/). CPU and DirectML now use 1.24.3, with refreshed neutral and runtime graphs.
 
 Before creating a new immutable tag, run the full package preflight: `gh workflow run release.yml --ref main -f version=1.0.0 -F publish=false`. It runs the same mandatory platform jobs and produces a one-day validated package artifact, with no GitHub Release created. Fix any failures on main first. Then create the exact version tag; the normal tag event publishes only after its own checks succeed. Superseded branch test/mobile runs are cancelled automatically to avoid wasting runner capacity.
+
+Later native preflight also required ONNX CPU/DirectML1.23.2 (the1.24 series omits Intel macOS natives), SkiaSharp3.119.4 (Linux ARM64 linkage), and iOS workload set10.0.401 for Xcode26.6. Do not disable Xcode validation or patch/preload arbitrary system libraries to hide these problems. Existing export safety tests remain enabled; only verified macOS OS-owned root aliases are canonicalised, and user symlinks/source overwrites remain blocked.

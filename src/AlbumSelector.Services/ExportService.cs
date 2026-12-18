@@ -105,17 +105,33 @@ public sealed class ExportService
         await input.CopyToAsync(output, ct); await output.FlushAsync(ct);
     }
 
+    public static string NormalizeExportPath(string path)
+    {
+        string full = Path.GetFullPath(path);
+        if (!OperatingSystem.IsMacOS()) return full;
+        // macOS exposes these OS-owned root aliases. Normalize only their verified
+        // built-in targets; user-created symlinks below them remain forbidden.
+        foreach (string alias in new[] { "/var", "/tmp", "/etc" })
+        {
+            if (full != alias && !full.StartsWith(alias + "/", StringComparison.Ordinal)) continue;
+            string expected = "/private" + alias;
+            if (new DirectoryInfo(alias).ResolveLinkTarget(true)?.FullName == expected)
+                return expected + full[alias.Length..];
+        }
+        return full;
+    }
+
     public static void RejectSourceDestination(string destination, IEnumerable<Photo> photos)
     {
-        string full = Path.GetFullPath(destination);
+        string full = NormalizeExportPath(destination);
         RejectReparseAncestors(Path.GetDirectoryName(full)!);
-        if (photos.Where(p => p.DriveId is null).Any(p => Path.GetFullPath(p.Path).Equals(full, OperatingSystem.IsWindows() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
+        if (photos.Where(p => p.DriveId is null).Any(p => NormalizeExportPath(p.Path).Equals(full, OperatingSystem.IsWindows() || OperatingSystem.IsMacOS() ? StringComparison.OrdinalIgnoreCase : StringComparison.Ordinal)))
             throw new IOException("An export cannot replace a source photograph.");
     }
 
     public static void RejectReparseAncestors(string path)
     {
-        for (var dir = new DirectoryInfo(Path.GetFullPath(path)); dir is not null; dir = dir.Parent)
+        for (var dir = new DirectoryInfo(NormalizeExportPath(path)); dir is not null; dir = dir.Parent)
             if (dir.Exists && (dir.Attributes & FileAttributes.ReparsePoint) != 0)
                 throw new IOException("Choose an export folder without symbolic links or junctions.");
     }

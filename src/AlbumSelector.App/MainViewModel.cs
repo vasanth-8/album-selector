@@ -42,6 +42,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     public ImageService Images { get; private set; }
     public GoogleDriveService Drive { get; }
     private readonly string? driveConfigurationFile;
+    public string DriveConfigurationFile => driveConfigurationFile ?? GoogleDriveService.OAuthConfigurationFile;
     public ObservableCollection<PhotoRow> Rows { get; } = [];
     public ObservableCollection<FolderItem> Folders { get; } = [];
     public ObservableCollection<PhotoSource> Sources { get; } = [];
@@ -143,7 +144,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
         string? driveNotice = null;
         if (all.Any(p => p.DriveId is not null && !GoogleDriveService.IsPublic(p)) && !Drive.IsConnected)
         {
-            await RunAsync("Restoring Google Drive connection", ct => Drive.ConnectAsync(driveConfigurationFile ?? GoogleDriveService.OAuthConfigurationFile, ct));
+            await RunAsync("Restoring Google Drive connection", ct => Drive.ConnectAsync(DriveConfigurationFile, ct));
             if (!Drive.IsConnected) driveNotice = Status;
         }
         Preferences.Remember(path); BuildFolders(); RefreshView();
@@ -234,7 +235,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
             var imported = await Drive.ImportLinkAsync(link, async token =>
             {
                 Status = "Google sign-in is needed. Complete sign-in in your browser, then return here.";
-                await Drive.ConnectAsync(driveConfigurationFile ?? GoogleDriveService.OAuthConfigurationFile, token);
+                await Drive.ConnectAsync(DriveConfigurationFile, token);
                 Status = "Signed in. Loading Drive photographs…";
             }, ct, new Progress<string>(message => { if (Busy) Status = message; }));
             Status = $"Saving {imported.Photos.Count:N0} Drive photographs to the project…";
@@ -266,7 +267,7 @@ public sealed partial class MainViewModel : ObservableObject, IAsyncDisposable
     {
         if (all.Any(p => p.DriveId is not null && !GoogleDriveService.IsPublic(p)) && !Drive.IsConnected)
         {
-            await RunAsync("Restoring Google Drive connection", ct => Drive.ConnectAsync(driveConfigurationFile ?? GoogleDriveService.OAuthConfigurationFile, ct));
+            await RunAsync("Restoring Google Drive connection", ct => Drive.ConnectAsync(DriveConfigurationFile, ct));
             if (!Drive.IsConnected) return;
         }
         foreach (var source in Sources.GroupBy(s => (s.Kind, s.Location)).Select(g => g.First()).ToArray())

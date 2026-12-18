@@ -168,7 +168,9 @@ public class CategoryEntryTests
             var entry = view.FindControl<CategoryEntry>("PhotoCategoryEntry")!;
             var editor = entry.GetVisualDescendants().OfType<TextBox>().Single(); var choices = entry.GetVisualDescendants().OfType<AutoCompleteBox>().Single();
             Assert.Contains("Wedding", choices.ItemsSource!.Cast<string>());
-            editor.Text = "Family"; await Task.Delay(40, TestContext.Current.CancellationToken); Assert.Equal("Wedding", vm.Current.Category);
+            entry.BringIntoView(); window.UpdateLayout(); Assert.True(editor.Focus()); editor.SelectAll(); window.KeyTextInput("Family");
+            for (int i = 0; choices.Text != "Family" && i < 200; i++) await Task.Delay(5, TestContext.Current.CancellationToken);
+            Assert.Equal("Family", choices.Text); Assert.Equal("Wedding", vm.Current.Category);
             entry.GetVisualDescendants().OfType<Button>().Single(b => b.Name == "AddCategory").RaiseEvent(new RoutedEventArgs(Button.ClickEvent)); Assert.Equal("Family", vm.Current.Category); await vm.SaveAsync(); vm.Refresh();
             Assert.Contains("Family", choices.ItemsSource!.Cast<string>());
             await using (var saved = new MobileWorkspace(directory)) { await saved.InitializeAsync(); Assert.Contains("Family", saved.CategorySuggestions); }

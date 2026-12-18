@@ -9,6 +9,25 @@ namespace AlbumSelector.Tests;
 
 public class ExportReplacementTests
 {
+    [Fact]
+    public async Task SystemTemporaryAliasesRemainUsableWhileSourceAndUserLinkProtectionStayEnabled()
+    {
+        using var folder = new TestFolder(); var photo = folder.Image("original.jpg");
+        byte[] original = await File.ReadAllBytesAsync(photo.Path, TestContext.Current.CancellationToken);
+        string physicalSource = ExportService.NormalizeExportPath(photo.Path);
+        Assert.Throws<IOException>(() => ExportService.RejectSourceDestination(physicalSource, [photo]));
+        string destination = folder.File("copies");
+        var results = await new ExportService().CopyOriginalsAsync(destination, [photo], new(AlbumSelector.Core.CategoryMode.Flat), ct: TestContext.Current.CancellationToken);
+        Assert.Equal("Copied", Assert.Single(results).Status);
+        Assert.Equal(original, await File.ReadAllBytesAsync(Path.Combine(destination, photo.Name), TestContext.Current.CancellationToken));
+        Assert.Equal(original, await File.ReadAllBytesAsync(photo.Path, TestContext.Current.CancellationToken));
+        if (!OperatingSystem.IsWindows())
+        {
+            string link = folder.File("user-created-link"); Directory.CreateSymbolicLink(link, destination);
+            Assert.Throws<IOException>(() => ExportService.RejectReparseAncestors(Path.Combine(link, "nested")));
+        }
+    }
+
     [Theory]
     [InlineData("csv")]
     [InlineData("txt")]

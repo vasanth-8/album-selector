@@ -3,9 +3,9 @@
   <PropertyGroup>
     <Version>1.0.0</Version>
     <AssemblyVersion>1.0.0.0</AssemblyVersion>
-    <FileVersion>1.0.0.1001</FileVersion>
+    <FileVersion>1.0.0.1002</FileVersion>
     <ApplicationDisplayVersion>1.0.0</ApplicationDisplayVersion>
     <NumericVersion>1.0.0</NumericVersion>
-    <ApplicationVersion>1001</ApplicationVersion>
+    <ApplicationVersion>1002</ApplicationVersion>
   </PropertyGroup>
 </Project>

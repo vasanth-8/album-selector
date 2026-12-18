@@ -18,6 +18,7 @@ public class DetailsScrollbarTests
 {
     private static void CheckFields(Window window, ScrollViewer scroll)
     {
+        scroll.VerticalScrollBarVisibility = ScrollBarVisibility.Visible;
         window.UpdateLayout();
         var bar = Assert.Single(scroll.GetVisualDescendants().OfType<ScrollBar>(), b => b.Orientation == Orientation.Vertical && b.IsVisible);
         var point = bar.TranslatePoint(new Point(bar.Bounds.Width / 2, bar.Bounds.Height / 2), window)!.Value;
