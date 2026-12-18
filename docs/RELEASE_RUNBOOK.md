@@ -4,9 +4,9 @@ This is the ordered procedure for maintainers and AI tools. Read [AGENTS.md](../
 
 ## Current destination and first publication
 
-Planned public repository: **vasanth-8/album-selector**. It is not sufficient to push code: the tag workflow must complete and publish assets. Until the repository exists and a release is published, the update feed is unavailable. `update-source.json` is embedded into shared Services for all native hosts. It must equal the actual GitHub repository. Public releases are intentional: app users need no GitHub login or embedded token.
+Public repository: **vasanth-8/album-selector**. It is not sufficient to push code: the tag workflow must complete and publish assets. The repository has been created; package updates remain unavailable until its corrected release workflow succeeds and publishes the manifest/assets. `update-source.json` is embedded into shared Services for all native hosts. It must equal the actual GitHub repository. Public releases are intentional: app users need no GitHub login or embedded token.
 
-The requested first release is **1.0.0**, build **1000**, channel **stable**. This version label does not certify unfinished platform features. Read the compatibility/limitations reports before distribution.
+The requested first release is **1.0.0**, corrected build **1001**, channel **stable**. This version label does not certify unfinished platform features. Read the compatibility/limitations reports before distribution.
 
 ## One-time GitHub setup
 
@@ -29,17 +29,21 @@ Repository secrets:
 
 Repository variable: `ANDROID_SIGNER_SHA256`, lowercase hexadecimal fingerprint of that key's certificate. The workflow verifies every APK signature report against it and fails on a mismatch. `-signed` filenames mean signing was explicitly configured; they do not establish Play Store acceptance or a trusted code-signing authority. iOS uses App Store/TestFlight; it does not install GitHub IPAs from the updater.
 
+## Exact tags and the initial failed attempt
+
+The first pushed tag `v1.0.0` at fe13163 failed pre-publication CI. It remains immutable evidence. Corrected 1.0.0 uses a new plain `1.0.0` tag; the app/legacy update parser accepts both forms. Future releases normally use `vVERSION`. The workflow accepts only an exact `vVERSION` or `VERSION` tag matching version.json, and publishes that actual tag. Manual dispatch must target the matching tag, not an unrelated branch. Never move an existing public tag to hide a failed run.
+
 ## Ordered release steps
 
 1. Inspect `git status --short`, preserve all intended source changes and inspect the diff. Run `./scripts/release/Test-RepositoryReadiness.ps1`. Review screenshots and fixture licences. No real user photos, databases, tokens or keys belong in Git.
-2. Set the version with `./set_version.ps1 -Version 1.0.0 -BuildNumber 1000 -Channel stable`. Future releases must use a higher build number, for example 1.0.1/build1001. Do not hand-edit `Version.props`.
+2. Set the version with `./set_version.ps1 -Version 1.0.0 -BuildNumber 1001 -Channel stable`. Future releases must use a higher build number, for example 1.0.1/build1002. Do not hand-edit `Version.props`.
 3. Update current release notes, product guide and handoff. Keep verification dates/builds explicit; historical screenshots/reports do not verify the new binary.
 4. Restore/setup dependencies and models. Run focused tests, `dotnet format whitespace AlbumSelector.sln --no-restore`, `./test.ps1`, and affected native-host builds. Run Android and Windows restores/builds sequentially in one checkout. Validate platform packages/versions/signatures and native behavior separately. See [build guide](BUILD_GUIDE.md).
 5. Review and commit the intended source/doc files explicitly. Do not use a force push or blindly stage ignored artifacts. Include new untracked implementation files and `update-source.json`; an old commit alone will omit the accumulated local fixes.
-6. Push the source branch, then create and push an annotated tag: `git tag -a v1.0.0 -m "Album Selector 1.0.0"`, `git push origin main`, `git push origin v1.0.0`. Only do this after the user authorizes publication. If the tag already exists, stop and inspect; never move a public release tag to different code.
+6. Push the source branch, then create and push the corrected annotated tag: `git tag -a 1.0.0 -m "Album Selector 1.0.0"`, `git push origin main`, `git push origin 1.0.0`. Only do this after the user authorizes publication. If the tag already exists, stop and inspect; never move a public release tag to different code.
 7. The **Build and publish tagged release** workflow validates version/tag/repository, runs shared tests, builds the desktop platform matrix and consistently signed Android packages, and runs the iOS simulator job. A failed mandatory job blocks publication. CI runner/build errors must be fixed rather than weakening the tests.
 8. Aggregate only exact-version packages; generate `release-manifest.json`, `SHA256SUMS.txt`, and package inventory. Create a draft, upload all files, confirm the asset names exist, then publish. Stable channel goes to Latest; other channels are prereleases. A plain source push does not publish a release. A draft is invisible to the normal update feed.
-9. Watch the run with `gh run list --workflow release.yml` and `gh run watch RUN_ID`. Verify `gh release view v1.0.0 --json isDraft,isPrerelease,assets,url`, the public GitHub release URL, manifest version/channel/architecture, exact hashes and signatures. Check a real previous installation against the published feed. A workflow YAML file or local build is not evidence that the remote release succeeded.
+9. Watch the run with `gh run list --workflow release.yml` and `gh run watch RUN_ID`. Verify `gh release view 1.0.0 --json isDraft,isPrerelease,assets,url`, the public GitHub release URL, manifest version/channel/architecture, exact hashes and signatures. Check a real previous installation against the published feed. A workflow YAML file or local build is not evidence that the remote release succeeded.
 10. Record URLs, commit, run ID, package hashes and actual upgrade results in the handoff. Keep prior release files and tags. Never claim a pushed/published/installed update before verifying it.
 
 ## Installed-app upgrade behavior
@@ -55,3 +59,9 @@ A 1.0.0 installation correctly reports no newer release when the newest public v
 Missing repository/404: create the correct public destination and confirm the embedded setting. No update: ensure the release is published, stable/non-prerelease, newer, and contains a matching manifest/package. Hash mismatch: discard the partial download and investigate the assets; never bypass verification. CI signing failure: configure the correct key, do not generate a replacement automatically. Partial draft upload: review/repair the draft without changing a published tag; complete publication deliberately. A bad published release should be followed by a higher version with a fix, retaining truthful history.
 
 References: [GitHub releases](https://docs.github.com/en/repositories/releasing-projects-on-github/managing-releases-in-a-repository), [release API](https://docs.github.com/en/rest/releases/releases), [release CLI](https://cli.github.com/manual/gh_release_create).
+
+If a normal first source push fails during a chunked HTTP upload despite verified CLI access, try a per-command upload buffer (`git -c http.version=HTTP/1.1 -c http.postBuffer=16777216 push ...`). Do not expose tokens in custom headers/URLs or disable TLS verification.
+
+When deliberately refreshing runtime-specific lock graphs, pass `-p:RuntimeIdentifier=RID` explicitly. A restore using only `-r` can set the plural RuntimeIdentifiers early and overwrite a neutral lock path selected before the singular property exists. Refresh neutral CPU/DirectML graphs last and verify locked restore; do not delete/reuse the wrong variant to hide NU1004.
+
+CI recovery references: [ONNX 1.24.1 Linux packaging defect](https://github.com/microsoft/onnxruntime/issues/27263), [retired macOS 14 runner](https://github.blog/changelog/2026-10-01-github-actions-macos-14-runner-image-retirement/). CPU and DirectML now use 1.24.3, with refreshed neutral and runtime graphs.

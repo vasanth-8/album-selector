@@ -9,10 +9,10 @@ foreach ($relative in $files) {
     }
     $path = Join-Path $root $relative
     if (!(Test-Path -LiteralPath $path -PathType Leaf)) { continue }
-    $file = Get-Item -LiteralPath $path
+    $file = Get-Item -LiteralPath $path -Force
     if ($file.Length -gt 50MB) { $problems += "Oversized source file: $relative" }
     if ($file.Extension -in @('.cs','.json','.yml','.yaml','.ps1','.md','.props','.xml','.config')) {
-        $text = Get-Content -LiteralPath $path -Raw
+        $text = Get-Content -LiteralPath $path -Raw -Force
         if ($text -match 'GOCSPX-[A-Za-z0-9_-]{20,}|AIza[A-Za-z0-9_-]{30,}|github_pat_[A-Za-z0-9_]{30,}|gh[pousr]_[A-Za-z0-9]{30,}|-----BEGIN (?:RSA |EC |OPENSSH )?PRIVATE KEY-----') {
             $problems += "Possible secret in $relative (value not printed)"
         }

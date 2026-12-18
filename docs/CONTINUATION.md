@@ -1,32 +1,26 @@
-# Current handoff — 1.0.0 release preparation
+# Current handoff — 1.0.0 publication in progress
 
-Read [AGENTS.md](../AGENTS.md) first. Preserve the existing working tree. Historical 0.4.x notes are in [release notes](RELEASE_NOTES.md); they are not current build evidence.
+Read [AGENTS.md](../AGENTS.md). The user authorized a **public repository and release** and completed GitHub device authentication as `vasanth-8`. Do not ask again for that authorization. Never print tokens or signing keys.
 
-## User's current goal
+## Repository and current release state
 
-Prepare/push the full application as 1.0.0, add GitHub-based in-app updates, clean source distribution and document the product/release sequence for other AI tools. The intended account is `vasanth-8`; planned repository `vasanth-8/album-selector`. Repository creation/public visibility and GitHub authentication/publication must be verified, never assumed.
+- Public repository exists: https://github.com/vasanth-8/album-selector . `origin` is configured and main was pushed at `fe13163bd7ff9fb4d4975257d41a049c5d498da6`.
+- Original local/remote tag **v1.0.0** points to that commit. Its release run [50353803092](https://github.com/vasanth-8/album-selector/actions/runs/50353803092) failed before publication. Do not move/delete the tag or conceal its failed checks. There is no public release yet.
+- First CI found a Linux hidden-file PowerShell issue, known upstream ONNX Runtime 1.24.1 native loading failure, and a retired macos-14 matrix label. Fixes in progress: force hidden-file reads in hygiene; upgrade CPU/DirectML to 1.24.3 with all lock graphs refreshed; use macos-15; support exact prefixed or plain version tags in the release workflow.
+- Corrected public release should use new tag **1.0.0** (without v) after main CI passes. The updater and older 0.4.x metadata checks already accept it. Version stays 1.0.0, build increases to **1001**. Do not create the new tag until corrected source and checks are ready.
 
-## Implemented in this working tree
+## Authentication and distributor configuration
 
-- Version 1.0.0/build1000/stable; `version.json` is authoritative. Shared embedded `update-source.json` points to the planned public repository.
-- Desktop/mobile App updates UI: automatic startup checks, manual checks, prerelease preference, matching architecture packages, verified streamed downloads. Windows installation requires an explicit click and rechecks the file. Other hosts save a verified package for the OS installer; iOS uses its store. Offline checks do not block local review. Older 0.4.x requires one manual bootstrap installer upgrade.
-- Release tag workflow now validates repository/version/tag, runs checks and platform builds, requires persistent Android signing, creates a draft with all assets/manifest/checksums and then publishes automatically. Plain branch pushes do not publish. Missing signing setup/mandatory CI errors block publication. Optional distributor Drive secrets are injected into ignored binary configuration, never source archives.
-- Existing accumulated fixes remain: unified Best choice star for similar/identical shots; preview/filmstrip/HD settings; folder import identity/filter/removal/relink; Title Case categories/tags and thumbnail metadata; safe batch export planning/manifests; source locations; autosave/Recent/save-copy close prompt; temporary thumbnail sessions; screen-aware desktop window placement.
-- Documentation has an illustrated [product guide](PRODUCT_GUIDE.md), [index](README.md) and ordered [release/update runbook](RELEASE_RUNBOOK.md). Current screenshots use licensed fixtures/generated samples. Old illustrative screenshots retain their historical context.
+GitHub CLI was downloaded/verified under ignored `artifacts/github-cli/bin/gh.exe`; it is authenticated using the OS credential store with repo/workflow scopes. Normal Git pushes initially failed on chunked HTTP upload. A safe per-command workaround succeeded: `git -c http.version=HTTP/1.1 -c http.postBuffer=16777216 push ...`. Do not put credentials in URLs or custom plaintext headers.
 
-## Verification/publication state
+Repository Actions secrets were securely configured: ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD, GOOGLE_DESKTOP_OAUTH_JSON. The Android key was verified to match the previously installed development APK certificate; the expected public SHA-256 is stored as repository variable ANDROID_SIGNER_SHA256. The desktop JSON was validated as distributor client config without user tokens. Never commit/expose/download secret values for logging. No public Drive API key was supplied to CI.
 
-Previous 0.4.35 passed 366 automated tests, native Android analysis/relink/reopen and packaged Windows startup on one connected 150% monitor. Those packages remain local historical outputs. The full 1.0.0 suite and formatting checks passed: 378 tests. Workflow syntax/PowerShell parsing/hygiene/link checks passed. The local universal Android APK upgraded 0.4.35 in the API36 x64 emulator with reviews preserved; the native update UI handled the still-uncreated repository’s 404 and remained usable. Installed APK hash/signature were verified. See UPDATE_RELEASE_TEST_REPORT.md. Windows installer/portable built and passed packaged startup/restoration/maximize on the connected 150% monitor. Local candidate assets/manifest/checksums are verified in release/v1.0.0, explicitly marked as local pre-publication candidates; remote publication remains blocked. Do not report a local candidate as an already published release. The source was not pushed when this preparation began; the checkout initially had no Git remote, and GitHub CLI required device authentication.
+## Application and documentation
 
-## Next steps in order
+Unified Best choice; review/preview/source/export/cache/window/project fixes are committed along with the GitHub updater, embedded update-source.json, illustrated [product guide](PRODUCT_GUIDE.md), [release runbook](RELEASE_RUNBOOK.md), repository hygiene script and portable AGENTS/Claude/Copilot/Cursor instructions. Update downloads verify size/SHA-256; Windows installation is explicit and rechecks bytes. Other hosts save a package with replacement confirmation and file-extension protection. iOS uses platform distribution. Old 0.4.x needs one manual installer bootstrap.
 
-1. Run `scripts/release/Test-RepositoryReadiness.ps1`, focused/full tests and affected native builds. Review [known limitations](../KNOWN_LIMITATIONS.md).
-2. Finish owner GitHub authentication and explicit public/private choice. Create/configure the intended repository only with that authorization.
-3. Configure persistent Android signing secrets + expected certificate fingerprint; register that certificate in Google Cloud. Add optional distributor Drive secrets if shipping Google sign-in/API config.
-4. Review/commit intended tracked and new source files; include the accumulated fixes and new docs. Never include ignored build outputs/real photos/keys/tokens.
-5. Follow [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md): push source, matching annotated tag, monitor actual CI, verify publication/manifest/checksums and test an old installation's real upgrade.
-6. Update this handoff with commit/run/release URLs and exact validation. Do not bypass a failed job, force-rewrite a release tag, or silently uninstall older apps.
+## Existing evidence and next steps
 
-Native iOS/macOS/Linux and physical devices remain separate validation tasks. Local synthetic/photo regression tests do not certify broad photographic accuracy or every native platform.
+The build1000 source passed 378 Windows tests/formatting, local Windows publish/installer/startup, native Android upgrade/state/update-panel checks and source/history heuristic hygiene. Local candidate files under release/v1.0.0 are not yet official published assets; some precede the corrected dependency/build1001 source. Never upload stale candidates as the new release. [Original verification](UPDATE_RELEASE_TEST_REPORT.md) is a recorded-build report, not a claim that remote CI succeeded.
 
-GitHub device sign-in expired without completion. The public/private repository question is still unanswered. Do not infer approval from elapsed time. No Git remote/source/tag/release has been pushed as part of this work. Complete authentication and the release runbook before creating/publishing the repository.
+CPU/DirectML and Windows/Android/macOS/Linux lock graphs were refreshed with explicit RuntimeIdentifier properties. All 378 Windows tests and formatting passed on build1001; hygiene/actionlint passed. Commit/push the CI/dependency fixes, observe Linux/macOS/Windows and mobile CI, fix actual failures without weakening tests. Once main is green, tag/push **1.0.0**, monitor the release workflow, verify actual public manifest/checksums/signatures, and test the public feed from an older version. Update this handoff with new commit/run/release URLs. Persistent Android signing is already configured; native iOS/macOS/Linux/physical-device limitations remain separate.

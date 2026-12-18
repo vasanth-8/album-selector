@@ -33,12 +33,12 @@
       },
       "Microsoft.ML.OnnxRuntime.DirectML": {
         "type": "Direct",
-        "requested": "[1.24.1, )",
-        "resolved": "1.24.1",
-        "contentHash": "XkAsqhBUxibSNNs3wtVowGbAuHun9y3QJBqqMYrKU7ny0ssmR4sC0AK0NAPpo092mEcoNDayFWXcYutU93LpcA==",
+        "requested": "[1.24.3, )",
+        "resolved": "1.24.3",
+        "contentHash": "OIhyKMbmTMGoEAOW8TuR4kc9UK3GO+39sdn7AO6a1OBRI8mE2hFtPsH93VDORlvaKRM9NNYmAoiQ7yL6csDMwg==",
         "dependencies": {
           "Microsoft.AI.DirectML": "1.15.4",
-          "Microsoft.ML.OnnxRuntime.Managed": "1.24.1"
+          "Microsoft.ML.OnnxRuntime.Managed": "1.24.3"
         }
       },
       "SkiaSharp": {
@@ -86,8 +86,8 @@
       },
       "Microsoft.ML.OnnxRuntime.Managed": {
         "type": "Transitive",
-        "resolved": "1.24.1",
-        "contentHash": "UbpBby1DX/3IJSiPnyQ4LA6vr6na8pEvSxba/UZVDNGZNNbtPiGoo8dqCMEm/8uHTBcUZpJBdwoROfyWwJWwjw==",
+        "resolved": "1.24.3",
+        "contentHash": "XWyszzywN+uuMEEPzrTYLSKM2TJKOGHsjcq0ZY+AeaqJpPB7xi0OikxXhXTc7fcOJ8K0oqvD0dk86fROm3TaRA==",
         "dependencies": {
           "System.Numerics.Tensors": "9.0.0"
         }
@@ -160,12 +160,12 @@
     "net10.0/win-arm64": {
       "Microsoft.ML.OnnxRuntime.DirectML": {
         "type": "Direct",
-        "requested": "[1.24.1, )",
-        "resolved": "1.24.1",
-        "contentHash": "XkAsqhBUxibSNNs3wtVowGbAuHun9y3QJBqqMYrKU7ny0ssmR4sC0AK0NAPpo092mEcoNDayFWXcYutU93LpcA==",
+        "requested": "[1.24.3, )",
+        "resolved": "1.24.3",
+        "contentHash": "OIhyKMbmTMGoEAOW8TuR4kc9UK3GO+39sdn7AO6a1OBRI8mE2hFtPsH93VDORlvaKRM9NNYmAoiQ7yL6csDMwg==",
         "dependencies": {
           "Microsoft.AI.DirectML": "1.15.4",
-          "Microsoft.ML.OnnxRuntime.Managed": "1.24.1"
+          "Microsoft.ML.OnnxRuntime.Managed": "1.24.3"
         }
       },
       "SkiaSharp.NativeAssets.Linux": {

@@ -1,7 +1,7 @@
 name: Build and publish tagged release
 on:
   push:
-    tags: ['v*']
+    tags: ['v*', '[0-9]*']
   workflow_dispatch:
     inputs:
       version:
@@ -19,6 +19,7 @@ jobs:
     outputs:
       version: ${{ steps.version.outputs.version }}
       channel: ${{ steps.version.outputs.channel }}
+      tag: ${{ steps.version.outputs.tag }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-dotnet@v4
@@ -35,8 +36,10 @@ jobs:
         run: |
           ./set_version.ps1 -Check
           $version = (Get-Content version.json -Raw | ConvertFrom-Json).version
-          if ($env:EVENT_NAME -eq 'push' -and $env:REF_NAME -ne "v$version") { throw 'Tag does not match authoritative version.' }
+          if ($env:EVENT_NAME -eq 'push' -and $env:REF_NAME -notin @("v$version", $version)) { throw 'Tag does not match authoritative version.' }
           if ($env:EVENT_NAME -eq 'workflow_dispatch' -and $env:REQUESTED_VERSION -ne $version) { throw 'Requested version mismatch.' }
+          if ($env:REF_NAME -notin @("v$version", $version)) { throw 'Run releases from an exact matching version tag, not a branch.' }
+          "tag=$env:REF_NAME" >> $env:GITHUB_OUTPUT
           $source = (Get-Content update-source.json -Raw | ConvertFrom-Json).repository
           if ($source -ne $env:GITHUB_REPOSITORY) { throw 'Embedded update repository must match this GitHub repository.' }
           "version=$version" >> $env:GITHUB_OUTPUT
@@ -225,14 +228,15 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           VERSION: ${{ needs.validate.outputs.version }}
           CHANNEL: ${{ needs.validate.outputs.channel }}
+          RELEASE_TAG: ${{ needs.validate.outputs.tag }}
         run: |
           flags=()
           if [[ "$CHANNEL" != stable || "$VERSION" == *-* ]]; then flags+=(--prerelease); fi
-          gh release create "v$VERSION" --verify-tag --draft "${flags[@]}" --title "Album Selector $VERSION — $CHANNEL" --notes-file release-assets/RELEASE_NOTES.md release-assets/*
-          gh release view "v$VERSION" --json assets --jq '.assets[].name' > uploaded-assets.txt
+          gh release create "$RELEASE_TAG" --verify-tag --draft "${flags[@]}" --title "Album Selector $VERSION — $CHANNEL" --notes-file release-assets/RELEASE_NOTES.md release-assets/*
+          gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name' > uploaded-assets.txt
           while IFS= read -r file; do grep -Fxq "$file" uploaded-assets.txt || exit 1; done < <(find release-assets -maxdepth 1 -type f -printf '%f\n')
           if [[ "$CHANNEL" == stable && "$VERSION" != *-* ]]; then
-            gh release edit "v$VERSION" --draft=false --latest
+            gh release edit "$RELEASE_TAG" --draft=false --latest
           else
-            gh release edit "v$VERSION" --draft=false --prerelease --latest=false
+            gh release edit "$RELEASE_TAG" --draft=false --prerelease --latest=false
           fi

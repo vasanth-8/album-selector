@@ -25,8 +25,8 @@
       },
       "Microsoft.ML.OnnxRuntime.Managed": {
         "type": "Transitive",
-        "resolved": "1.24.1",
-        "contentHash": "UbpBby1DX/3IJSiPnyQ4LA6vr6na8pEvSxba/UZVDNGZNNbtPiGoo8dqCMEm/8uHTBcUZpJBdwoROfyWwJWwjw==",
+        "resolved": "1.24.3",
+        "contentHash": "XWyszzywN+uuMEEPzrTYLSKM2TJKOGHsjcq0ZY+AeaqJpPB7xi0OikxXhXTc7fcOJ8K0oqvD0dk86fROm3TaRA==",
         "dependencies": {
           "System.Numerics.Tensors": "9.0.0"
         }
@@ -92,11 +92,11 @@
       "albumselector.services": {
         "type": "Project",
         "dependencies": {
-          "AlbumSelector.Core": "[0.4.0, )",
+          "AlbumSelector.Core": "[1.0.0, )",
           "DocumentFormat.OpenXml": "[3.3.0, )",
           "MetadataExtractor": "[2.9.0, )",
           "Microsoft.Data.Sqlite": "[10.0.12, )",
-          "Microsoft.ML.OnnxRuntime.DirectML": "[1.24.1, )",
+          "Microsoft.ML.OnnxRuntime.DirectML": "[1.24.3, )",
           "SkiaSharp": "[3.119.1, )",
           "SkiaSharp.NativeAssets.Linux": "[3.119.1, )",
           "System.Security.Cryptography.ProtectedData": "[10.0.0, )"
@@ -139,12 +139,12 @@
       },
       "Microsoft.ML.OnnxRuntime.DirectML": {
         "type": "CentralTransitive",
-        "requested": "[1.24.1, )",
-        "resolved": "1.24.1",
-        "contentHash": "XkAsqhBUxibSNNs3wtVowGbAuHun9y3QJBqqMYrKU7ny0ssmR4sC0AK0NAPpo092mEcoNDayFWXcYutU93LpcA==",
+        "requested": "[1.24.3, )",
+        "resolved": "1.24.3",
+        "contentHash": "OIhyKMbmTMGoEAOW8TuR4kc9UK3GO+39sdn7AO6a1OBRI8mE2hFtPsH93VDORlvaKRM9NNYmAoiQ7yL6csDMwg==",
         "dependencies": {
           "Microsoft.AI.DirectML": "1.15.4",
-          "Microsoft.ML.OnnxRuntime.Managed": "1.24.1"
+          "Microsoft.ML.OnnxRuntime.Managed": "1.24.3"
         }
       },
       "SkiaSharp": {
