@@ -99,7 +99,7 @@ try { switch ($Action) {
     'build_installer' {
         if ($Runtime -notin @('win-x64','win-arm64')) { throw 'Windows installer requires win-x64 or win-arm64.' }
         if (!(Test-Path -LiteralPath (Join-Path $publishRoot 'AlbumSelector.exe'))) { throw 'Publish the application first using build.bat.' }
-        Invoke-Dotnet msbuild src/AlbumSelector.App/AlbumSelector.App.csproj -t:RejectPackagedGoogleCredentials "-p:TargetDir=$publishRoot/" "-p:PublishDir=$publishRoot/" --nologo
+        Invoke-Dotnet msbuild src/AlbumSelector.App/AlbumSelector.App.csproj '-t:RejectPackagedGoogleCredentials' "-p:TargetDir=$publishRoot/" "-p:PublishDir=$publishRoot/" --nologo
         $compiler = Find-Inno
         New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
         & $compiler /Q "/DAppVersion=$Version" "/DNumericVersion=$($Version.Split('-')[0])" "/DAppArch=$($Runtime.Substring(4))" "/DPublishDir=$publishRoot" "/DReleaseDir=$releaseRoot" (Join-Path $projectRoot 'packaging/windows/AlbumSelector.iss')
