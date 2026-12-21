@@ -1,6 +1,6 @@
 # Working on Album Selector
 
-**Current release authorization (2026-12-21): the user authorized verifying GitHub updates/releases, building and storing the latest packages locally, then pushing source and publishing the beta. Target 1.0.0-beta.2/build1004; do not rewrite existing public tags or overwrite the user's installed app for testing. Never bundle supplied Google plist/JSON or protected client/token files. Public native OAuth identifiers are inspectable. Prior local-only publication holds are superseded by this authorization.**
+**Current release authorization (2026-12-21): the user authorized verifying GitHub updates/releases, building and storing the latest packages locally, then pushing source and publishing the beta. Completed: 1.0.0-beta.2/build 1004 is published; see docs/RELEASE_BETA2_VERIFICATION.md. Future releases need new authorization; do not rewrite existing public tags or overwrite the user's installed app for testing. Never bundle supplied Google plist/JSON or protected client/token files. Public native OAuth identifiers are inspectable. Prior local-only publication holds are superseded by this authorization.**
 
 These instructions apply to the whole repository. Read this file before changing code. The user's current instructions take precedence. Tools that do not discover `AGENTS.md` automatically should read it explicitly.
 

@@ -1,6 +1,6 @@
 # Current implementation status
 
-For the product walkthrough see [Product guide](docs/PRODUCT_GUIDE.md); for the exact pending release steps see [handoff](docs/CONTINUATION.md) and [release runbook](docs/RELEASE_RUNBOOK.md). Version1.0.0-beta.2/build1004 is being prepared under explicit push/publication authorization after verification.
+For the product walkthrough see [Product guide](docs/PRODUCT_GUIDE.md); for the exact pending release steps see [handoff](docs/CONTINUATION.md) and [release runbook](docs/RELEASE_RUNBOOK.md). Version 1.0.0-beta.2/build 1004 is a published prerelease. See [release verification](docs/RELEASE_BETA2_VERIFICATION.md) for exact CI/public-feed/native evidence and remaining limits.
 
 | Area | Implementation |
 |---|---|

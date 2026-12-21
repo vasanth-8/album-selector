@@ -1,8 +1,8 @@
 # Release and in-app update runbook
 
-## Current authorization — beta.2 publication
+## Completed authorization — beta.2 publication
 
-The user authorized local builds/storage, then source push and beta publication after release/update verification. Prior local-only holds are superseded. Target1.0.0-beta.2/build1004/beta. Build and check Windows/Android locally before pushing; use the mandatory non-publishing preflight for all native platforms before creating the immutable beta tag. Keep the existing failed v1.0.0 tag unchanged.
+Beta.2 has been published; see [executed verification](RELEASE_BETA2_VERIFICATION.md). The user authorized local builds/storage, then source push and beta publication after release/update verification. This completed authorization does not authorize arbitrary future releases. Prior local-only holds are superseded. Target1.0.0-beta.2/build1004/beta. Build and check Windows/Android locally before pushing; use the mandatory non-publishing preflight for all native platforms before creating the immutable beta tag. Keep the existing failed v1.0.0 tag unchanged.
 
 GitHub login is renewed and the11 earlier credential-bearing desktop package artifacts were deleted/verified404. Credentials remain excluded from all new source/packages. See [handoff](CONTINUATION.md) for actual progress and [version notes](releases/1.0.0-beta.2.md) for the public release body.
 ## Local preparation order

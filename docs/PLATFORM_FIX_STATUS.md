@@ -1,6 +1,6 @@
-**Current release task:** beta.2/build1004 push/publication is authorized after local build and update verification. Earlier beta.1 holds below describe the recorded preparation period; see [current handoff](CONTINUATION.md) and [beta.2 notes](releases/1.0.0-beta.2.md).
+**Current release:** beta.2/build 1004 is published. Full native preflight and tag workflows passed; see [release verification](RELEASE_BETA2_VERIFICATION.md), [handoff](CONTINUATION.md) and [notes](releases/1.0.0-beta.2.md). Real beta.1 manual downloads passed; its enabled startup check timed out on this connection. Physical-device/other-account acceptance remains distinct.
 
-**Current beta hold:** 1.0.0-beta.1/build1003 stays local until manual approval. Supplied credential files are excluded from packages. Windows developer provisioning uses DPAPI; other-device configuration is pending. Google sign-in requires developer-added Google Cloud test users while consent is in Testing. See [beta evidence](BETA_TESTING.md).
+**Historical beta.1 hold (superseded):** 1.0.0-beta.1/build1003 stays local until manual approval. Supplied credential files are excluded from packages. Windows developer provisioning uses DPAPI; other-device configuration is pending. Google sign-in requires developer-added Google Cloud test users while consent is in Testing. See [beta evidence](BETA_TESTING.md).
 
 # Platform implementation and evidence
 

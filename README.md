@@ -4,7 +4,7 @@
 
 Review photographs, keep your album selections, organise categories/tags and export filename lists or copies. Local-first C#/.NET 10/Avalonia application with shared desktop and mobile services. Original photographs are never edited or deleted by review or folder removal.
 
-**1.0.0-beta.2 / build1004 release validation.** The user authorized local builds followed by source push and beta publication after verification. See the [current handoff](docs/CONTINUATION.md) for actual CI/publication status and [release notes](docs/releases/1.0.0-beta.2.md).
+**[1.0.0-beta.2 / build 1004 is published](https://github.com/vasanth-8/album-selector/releases/tag/v1.0.0-beta.2)** as a prerelease. See [release notes](docs/releases/1.0.0-beta.2.md), [executed verification and limits](docs/RELEASE_BETA2_VERIFICATION.md) and the [current handoff](docs/CONTINUATION.md).
 
 ![Desktop gallery using licensed demonstration photographs](docs/images/product-gallery.png)
 
