@@ -47,6 +47,60 @@ public sealed class UpdateUiTests
         finally { window.Close(); if (prior is null) File.Delete(preferences); else File.WriteAllBytes(preferences, prior); }
     }
     [AvaloniaFact]
+    public async Task UpdateButtonsFindPublishedPackageAndDownloadVerifiedBytesBeforeInstallation()
+    {
+        string preferences = Path.Combine(AppPaths.Data, "updates.json"); byte[]? prior = File.Exists(preferences) ? File.ReadAllBytes(preferences) : null;
+        new UpdatePreferences { Repository = "owner/repo" }.Save();
+        var target = UpdatePreferences.Target(); const string root = "https://github.com/owner/repo/releases/";
+        string filename = "update-fixture-" + Guid.NewGuid().ToString("N") + "." + target.Type;
+        byte[] bytes = [1, 2, 3, 4];
+        var package = new ReleasePackage(target.Platform, target.Architecture, target.Type, filename, bytes.Length,
+            Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(bytes)), "test", "unsigned", "built");
+        using var client = new HttpClient(new Published(request => request.RequestUri!.Host == "api.github.com"
+            ? System.Net.Http.Json.JsonContent.Create(new[] { new { tag_name = "v99.0.0", html_url = root + "tag/v99.0.0", draft = false, prerelease = false,
+                assets = new[] { new { name = "release-manifest.json", browser_download_url = root + "download/v99.0.0/release-manifest.json" },
+                    new { name = filename, browser_download_url = root + "download/v99.0.0/" + filename } } } })
+            : request.RequestUri.AbsolutePath.EndsWith("release-manifest.json", StringComparison.Ordinal)
+                ? System.Net.Http.Json.JsonContent.Create(new ReleaseManifest("99.0.0", "stable", [package])) : new ByteArrayContent(bytes)));
+        var window = new Window { Width = 620, Height = 700 };
+        var panel = new UpdatesView(window, 560, client); window.Content = panel;
+        try
+        {
+            window.Show(); window.UpdateLayout();
+            T Find<T>(string name) where T : Control => panel.GetVisualDescendants().OfType<T>().Single(c => c.Name == name);
+            Find<Button>("CheckForUpdates").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+            for (int i = 0; i < 200 && !Find<TextBlock>("UpdateStatus").Text!.Contains("99.0.0", StringComparison.Ordinal); i++)
+                await Task.Delay(10, TestContext.Current.CancellationToken);
+            Assert.Contains("Version 99.0.0 is available", Find<TextBlock>("UpdateStatus").Text);
+            Assert.True(Find<Button>("DownloadUpdate").IsVisible); Assert.False(Find<Button>("InstallUpdate").IsVisible);
+            if (OperatingSystem.IsWindows())
+            {
+                Find<Button>("DownloadUpdate").RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+                for (int i = 0; i < 200 && !Find<TextBlock>("UpdateStatus").Text!.Contains("Download verified", StringComparison.Ordinal); i++)
+                    await Task.Delay(10, TestContext.Current.CancellationToken);
+                Assert.Contains("Download verified", Find<TextBlock>("UpdateStatus").Text);
+                Assert.True(Find<Button>("InstallUpdate").IsVisible); Assert.True(Find<Button>("CheckForUpdates").IsEnabled);
+                var path = Assert.Single(Directory.GetFiles(Path.Combine(Path.GetTempPath(), "AlbumSelector", "Updates"), filename, SearchOption.AllDirectories));
+                Assert.Equal(bytes, await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken));
+                // Never launch this fixture or replace an installed application.
+            }
+        }
+        finally
+        {
+            window.Close(); if (prior is null) File.Delete(preferences); else File.WriteAllBytes(preferences, prior);
+            string downloads = Path.Combine(Path.GetTempPath(), "AlbumSelector", "Updates");
+            if (Directory.Exists(downloads)) foreach (string path in Directory.GetFiles(downloads, filename, SearchOption.AllDirectories))
+            { File.Delete(path); string parent = Path.GetDirectoryName(path)!; if (!Directory.EnumerateFileSystemEntries(parent).Any()) Directory.Delete(parent); }
+        }
+    }
+
+    private sealed class Published(Func<HttpRequestMessage, HttpContent> reply) : HttpMessageHandler
+    {
+        protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellationToken) =>
+            Task.FromResult(new HttpResponseMessage(System.Net.HttpStatusCode.OK) { Content = reply(request) });
+    }
+
+    [AvaloniaFact]
     public async Task CurrentProductViewsRenderWithRealAnalysisAndLicensedPhotographs()
     {
         // Also produces reproducible documentation images when explicitly requested.

@@ -1,3 +1,7 @@
+**Current release task:** beta.2/build1004 push/publication is authorized after local build and update verification. Earlier beta.1 holds below describe the recorded preparation period; see [current handoff](CONTINUATION.md) and [beta.2 notes](releases/1.0.0-beta.2.md).
+
+**Current beta hold:** 1.0.0-beta.1/build1003 stays local until manual approval. Supplied credential files are excluded from packages. Windows developer provisioning uses DPAPI; other-device configuration is pending. Google sign-in requires developer-added Google Cloud test users while consent is in Testing. See [beta evidence](BETA_TESTING.md).
+
 # Platform implementation and evidence
 
 Shared service changes apply to desktop and shared mobile callers, but do not prove every OS adapter works. This table describes 1.0.0 preparation. See [handoff](CONTINUATION.md) for final package/publication state.
@@ -15,3 +19,6 @@ Shared service changes apply to desktop and shared mobile callers, but do not pr
 0.4.35 evidence: 366 tests; native API36 x64 generated-copy analysis (one star, unchanged Keep), source relink/reopen; Windows packaged startup/restoration/maximize on one connected monitor at 150%. These are recorded-build results. 1.0.0 additionally passed 378 tests/format checks, compiled the universal Android host and verified an API36 x64 in-place upgrade with retained reviews and recoverable update-feed 404. See [its report](UPDATE_RELEASE_TEST_REPORT.md). Other native hosts require their own checks; no physical-device, clean-machine installer, new multi-monitor transfer or all-platform certification is implied. iOS/macOS/Linux CI failures, if any, block the all-platform release workflow until resolved.
 
 Known gaps are consolidated in [KNOWN_LIMITATIONS.md](../KNOWN_LIMITATIONS.md). Historical reports and screenshots remain evidence of their recorded versions, not a second current feature list.
+
+
+iOS client registration data was received and validated privately; raw configuration is excluded by shared host guards and archive checks. All380 tests,20 archive cases and77 guard fixture cases passed locally. Guard fixtures do not prove native iOS compilation/authentication; the adapter, Keychain and device tests remain pending. Public client/callback identifiers remain inspectable by design.

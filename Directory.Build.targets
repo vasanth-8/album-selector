@@ -1,0 +1,21 @@
+<Project>
+  <PropertyGroup>
+    <_ApplicationPrivacyGuard Condition="'$(MSBuildProjectName)' == 'AlbumSelector.App' Or '$(MSBuildProjectName)' == 'AlbumSelector.Android' Or '$(MSBuildProjectName)' == 'AlbumSelector.iOS' Or '$(MSBuildProjectName)' == 'AlbumSelector.Mobile' Or '$(MSBuildProjectName)' == 'AlbumSelector.ExportUI' Or '$(MSBuildProjectName)' == 'AlbumSelector.Services' Or '$(MSBuildProjectName)' == 'AlbumSelector.Core'">true</_ApplicationPrivacyGuard>
+    <_PrivateConfigurationPattern>$([System.IO.File]::ReadAllText('$(MSBuildThisFileDirectory)packaging/private-configuration-pattern.txt').Trim())</_PrivateConfigurationPattern>
+  </PropertyGroup>
+  <Target Name="RejectPrivateConfigurationInputs" BeforeTargets="PrepareForBuild;PrepareForPublish" Condition="'$(_ApplicationPrivacyGuard)' == 'true'">
+    <ItemGroup>
+      <_PrivacyCandidate Include="@(Content);@(None);@(EmbeddedResource);@(AvaloniaResource);@(AndroidAsset);@(AndroidResource);@(BundleResource)" />
+      <_PrivateConfigurationInput Include="@(_PrivacyCandidate)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_PrivacyCandidate.Identity)', '$(_PrivateConfigurationPattern)')) Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(_PrivacyCandidate.Link)', '$(_PrivateConfigurationPattern)')) Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(_PrivacyCandidate.LogicalName)', '$(_PrivateConfigurationPattern)')) Or $([System.Text.RegularExpressions.Regex]::IsMatch('%(_PrivacyCandidate.TargetPath)', '$(_PrivateConfigurationPattern)'))" />
+    </ItemGroup>
+    <Error Condition="'@(_PrivateConfigurationInput)' != ''" Text="Raw Google configuration or credential files cannot be application resources. Keep the supplied files private and provision configuration separately." />
+  </Target>
+  <Target Name="RejectPackagedGoogleCredentials" AfterTargets="Build;Publish" Condition="'$(_ApplicationPrivacyGuard)' == 'true'">
+    <ItemGroup>
+      <_PrivacyOutput Include="$(TargetDir)**/*" Condition="'$(TargetDir)' != ''" />
+      <_PrivacyOutput Include="$(PublishDir)**/*" Condition="'$(PublishDir)' != ''" />
+      <_PrivateConfigurationOutput Include="@(_PrivacyOutput)" Condition="$([System.Text.RegularExpressions.Regex]::IsMatch('%(_PrivacyOutput.Identity)', '$(_PrivateConfigurationPattern)'))" />
+    </ItemGroup>
+    <Error Condition="'@(_PrivateConfigurationOutput)' != ''" Text="Build output contains raw Google configuration or account credentials. Remove generated credential copies before packaging; never distribute supplied JSON/plist or protected client/token files." />
+  </Target>
+</Project>

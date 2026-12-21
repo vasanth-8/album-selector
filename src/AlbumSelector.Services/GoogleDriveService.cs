@@ -116,8 +116,9 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         }
     }
     public bool HasPublicApiKey => !string.IsNullOrWhiteSpace(PublicApiKey);
-    public static string OAuthConfigurationFile => File.Exists(Path.Combine(AppPaths.Data, "oauth.json"))
-        ? Path.Combine(AppPaths.Data, "oauth.json") : Path.Combine(AppContext.BaseDirectory, "oauth.json");
+    public static string OAuthConfigurationFile => OperatingSystem.IsWindows() && File.Exists(Path.Combine(AppPaths.Data, "google-oauth-client.bin"))
+        ? Path.Combine(AppPaths.Data, "google-oauth-client.bin") : File.Exists(Path.Combine(AppPaths.Data, "oauth.json"))
+            ? Path.Combine(AppPaths.Data, "oauth.json") : Path.Combine(AppContext.BaseDirectory, "oauth.json");
 
     public async Task<DriveImport> ImportLinkAsync(string input, Func<CancellationToken, Task> authenticate, CancellationToken ct = default, IProgress<string>? progress = null)
     {
@@ -182,7 +183,15 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
         if (!File.Exists(configurationFile)) throw new InvalidOperationException(message);
         try
         {
-            string json = await File.ReadAllTextAsync(configurationFile, ct);
+            string json;
+            if (Path.GetExtension(configurationFile).Equals(".bin", StringComparison.OrdinalIgnoreCase))
+            {
+                if (!OperatingSystem.IsWindows()) throw new InvalidOperationException("This protected Google configuration belongs to a Windows account. Ask your app provider to configure this device.");
+                byte[] plain = ProtectedData.Unprotect(await File.ReadAllBytesAsync(configurationFile, ct), null, DataProtectionScope.CurrentUser);
+                try { json = Encoding.UTF8.GetString(plain); }
+                finally { CryptographicOperations.ZeroMemory(plain); }
+            }
+            else json = await File.ReadAllTextAsync(configurationFile, ct);
             using var document = JsonDocument.Parse(json);
             if (document.RootElement.ValueKind != JsonValueKind.Object) throw new InvalidOperationException(message);
             OAuthConfig? settings;
@@ -198,7 +207,7 @@ public sealed class GoogleDriveService(HttpClient http, ICredentialStore credent
             if (string.IsNullOrWhiteSpace(settings?.ClientId)) throw new InvalidOperationException(message);
             return settings;
         }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or KeyNotFoundException or CryptographicException)
         { throw new InvalidOperationException(message, e); }
     }
 

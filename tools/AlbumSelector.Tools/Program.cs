@@ -149,14 +149,22 @@ switch (command)
         foreach (int count in new[] { 100, 1000, 10000, 50000 })
         {
             string database = Path.Combine(root, "artifacts", $"benchmark-{Guid.NewGuid():N}.albumproject");
-            await using var store = new ProjectStore(database); await store.InitialiseAsync();
-            await store.AddSourceAsync(new("bench", "Synthetic", root));
-            var records = Enumerable.Range(0, count).Select(i => new Photo { SourceId = "bench", RelativePath = $"Folder{i % 20}/IMG{i}.jpg", Path = Path.Combine(root, $"IMG{i}.jpg"), Size = 4_000_000, ModifiedUtc = DateTime.UtcNow }).ToArray();
-            var sw = Stopwatch.StartNew(); await store.UpsertPhotosAsync(records); double insert = sw.Elapsed.TotalMilliseconds;
-            sw.Restart(); var read = await store.ReadPhotosAsync(); double reopen = sw.Elapsed.TotalMilliseconds;
-            sw.Restart(); var matches = read.Where(p => p.Name.Contains('1')).OrderBy(p => p.Name, NaturalComparer.Instance).ToArray(); double search = sw.Elapsed.TotalMilliseconds;
-            results.AppendLine($"| {count} | {insert:0.0} | {reopen:0.0} | {search:0.0} | {GC.GetTotalMemory(false) / 1048576d:0.0} |");
-            Console.WriteLine($"Benchmarked {count} records");
+            try
+            {
+                await using var store = new ProjectStore(database); await store.InitialiseAsync();
+                await store.AddSourceAsync(new("bench", "Synthetic", root));
+                var records = Enumerable.Range(0, count).Select(i => new Photo { SourceId = "bench", RelativePath = $"Folder{i % 20}/IMG{i}.jpg", Path = Path.Combine(root, $"IMG{i}.jpg"), Size = 4_000_000, ModifiedUtc = DateTime.UtcNow }).ToArray();
+                var sw = Stopwatch.StartNew(); await store.UpsertPhotosAsync(records); double insert = sw.Elapsed.TotalMilliseconds;
+                sw.Restart(); var read = await store.ReadPhotosAsync(); double reopen = sw.Elapsed.TotalMilliseconds;
+                sw.Restart(); var matches = read.Where(p => p.Name.Contains('1')).OrderBy(p => p.Name, NaturalComparer.Instance).ToArray(); double search = sw.Elapsed.TotalMilliseconds;
+                results.AppendLine($"| {count} | {insert:0.0} | {reopen:0.0} | {search:0.0} | {GC.GetTotalMemory(false) / 1048576d:0.0} |");
+                Console.WriteLine($"Benchmarked {count} records");
+            }
+            finally
+            {
+                // This invocation owns only this newly generated synthetic database.
+                foreach (string suffix in new[] { "", "-wal", "-shm" }) File.Delete(database + suffix);
+            }
         }
         results.AppendLine("\nNot measured: cold/warm GUI startup, 60 FPS scrolling, GPU/NPU inference, real-photo ranking accuracy, image-format matrix, clean-machine installation. These are pending release validation.");
         File.WriteAllText(Path.Combine(root, "artifacts", "BENCHMARK_REPORT.md"), results.ToString());

@@ -21,13 +21,14 @@ $commit = & git -C $root rev-parse HEAD 2>$null
 if ($LASTEXITCODE -ne 0) { $commit = 'uncommitted' }
 $dirty = @(& git -C $root status --porcelain).Count -gt 0
 @{version=$version.version;buildNumber=$version.buildNumber;commit=$commit;workingTreeDirty=$dirty;channel=$version.channel;packages=$packages} | ConvertTo-Json -Depth 8 | Set-Content -LiteralPath (Join-Path $directoryPath 'release-manifest.json') -Encoding UTF8
-$notes = Get-Content -LiteralPath (Join-Path $root 'docs/RELEASE_NOTES.md') -Raw
+$versionNotes = Join-Path $root "docs/releases/$($version.version).md"
+$notes = Get-Content -LiteralPath $(if (Test-Path -LiteralPath $versionNotes) { $versionNotes } else { Join-Path $root 'docs/RELEASE_NOTES.md' }) -Raw
 $notes = [regex]::Replace($notes, '^# Album Selector[^\r\n]*', "# Album Selector $($version.version) — $($version.channel)")
 $notes += "`n`n## Generated package inventory`n`nBuild $($version.buildNumber); source commit $commit. Published only after workflow validation.`n`n| Package | Bytes | Signing |`n|---|---:|---|`n"
 foreach ($package in $packages) { $notes += "| $($package.filename) | $($package.size) | $($package.signing) |`n" }
 $notes | Set-Content -LiteralPath (Join-Path $directoryPath 'RELEASE_NOTES.md') -Encoding UTF8
 $lines = Get-ChildItem -LiteralPath $directoryPath -File -Recurse | Where-Object Name -ne 'SHA256SUMS.txt' | Sort-Object FullName | ForEach-Object {
-    $relative = $_.FullName.Substring($directoryPath.Length + 1).Replace('\','/')
+    $relative = $_.FullName.Substring($directoryPath.Length + 1).Replace([char]92,[char]47)
     (Get-FileHash -LiteralPath $_.FullName -Algorithm SHA256).Hash.ToLowerInvariant() + '  ' + $relative
 }
 [IO.File]::WriteAllText((Join-Path $directoryPath 'SHA256SUMS.txt'), (($lines -join "`n") + "`n"), (New-Object Text.UTF8Encoding($false)))

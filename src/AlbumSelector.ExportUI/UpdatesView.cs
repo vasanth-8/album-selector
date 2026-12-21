@@ -49,15 +49,18 @@ public sealed class UpdatesView : StackPanel
         check.Click += async (_, _) => await CheckAsync(); download.Click += async (_, _) => await DownloadAsync();
         install.Click += async (_, _) =>
         {
-            if (downloaded is null) return;
+            if (busy || downloaded is null || available is null) return;
+            var installer = downloaded; var update = available;
+            busy = true; check.IsEnabled = download.IsEnabled = install.IsEnabled = false; progress.IsVisible = true;
             try
             {
-                await ReleaseUpdateService.VerifyFileAsync(downloaded, available!.Metadata, lifetime.Token);
-                var file = await TopLevel.GetTopLevel(owner)!.StorageProvider.TryGetFileFromPathAsync(downloaded);
+                await ReleaseUpdateService.VerifyFileAsync(installer, update.Metadata, lifetime.Token);
+                var file = await TopLevel.GetTopLevel(owner)!.StorageProvider.TryGetFileFromPathAsync(installer);
                 if (file is null || !await TopLevel.GetTopLevel(owner)!.Launcher.LaunchFileAsync(file)) throw new IOException("The operating system could not open the installer.");
                 status.Text = "Installer opened. Complete the system installation prompts; close Album Selector if requested.";
             }
             catch (Exception e) { status.Text = e.Message; }
+            finally { busy = false; check.IsEnabled = download.IsEnabled = install.IsEnabled = true; progress.IsVisible = false; }
         };
         DetachedFromVisualTree += (_, _) => { lifetime.Cancel(); this.client.Dispose(); };
     }

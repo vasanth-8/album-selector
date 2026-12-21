@@ -6,7 +6,7 @@ public sealed class UpdatePreferences
 {
     public string Repository { get; set; } = DefaultRepository;
     public bool CheckOnStartup { get; set; } = true;
-    public bool IncludePrereleases { get; set; }
+    public bool IncludePrereleases { get; set; } = CurrentVersion.Contains('-');
     public static string CurrentVersion => typeof(UpdatePreferences).Assembly.GetCustomAttributes(false)
         .OfType<System.Reflection.AssemblyInformationalVersionAttribute>().FirstOrDefault()?.InformationalVersion.Split('+')[0] ?? "0.0.0";
     public static string DefaultRepository
@@ -45,10 +45,14 @@ public sealed class UpdatePreferences
     }
     public static async Task<AvailableUpdate?> CheckAtStartupAsync(CancellationToken ct = default)
     {
-        var preferences = Load();
+        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
+        return await CheckAtStartupAsync(client, null, ct);
+    }
+    public static async Task<AvailableUpdate?> CheckAtStartupAsync(HttpClient client, string? directory, CancellationToken ct = default)
+    {
+        var preferences = Load(directory);
         if (!preferences.CheckOnStartup || string.IsNullOrWhiteSpace(preferences.Repository)) return null;
         var target = Target();
-        using var client = new HttpClient { Timeout = TimeSpan.FromSeconds(15) };
         return await new ReleaseUpdateService(client, preferences.Repository).CheckAsync(CurrentVersion, target.Platform,
             target.Architecture, target.Type, preferences.IncludePrereleases, ct);
     }

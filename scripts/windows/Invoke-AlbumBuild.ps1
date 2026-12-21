@@ -99,6 +99,7 @@ try { switch ($Action) {
     'build_installer' {
         if ($Runtime -notin @('win-x64','win-arm64')) { throw 'Windows installer requires win-x64 or win-arm64.' }
         if (!(Test-Path -LiteralPath (Join-Path $publishRoot 'AlbumSelector.exe'))) { throw 'Publish the application first using build.bat.' }
+        Invoke-Dotnet msbuild src/AlbumSelector.App/AlbumSelector.App.csproj -t:RejectPackagedGoogleCredentials "-p:TargetDir=$publishRoot/" "-p:PublishDir=$publishRoot/" --nologo
         $compiler = Find-Inno
         New-Item -ItemType Directory -Force -Path $releaseRoot | Out-Null
         & $compiler /Q "/DAppVersion=$Version" "/DNumericVersion=$($Version.Split('-')[0])" "/DAppArch=$($Runtime.Substring(4))" "/DPublishDir=$publishRoot" "/DReleaseDir=$releaseRoot" (Join-Path $projectRoot 'packaging/windows/AlbumSelector.iss')
@@ -130,10 +131,10 @@ try { switch ($Action) {
             foreach ($dir in $sourceDirs) {
                 if (Test-Path -LiteralPath (Join-Path $projectRoot $dir)) { $files += Get-ChildItem -LiteralPath (Join-Path $projectRoot $dir) -Recurse -File }
             }
-            $files += Get-ChildItem -LiteralPath $projectRoot -File | Where-Object { $_.Extension -in @('.md','.sln','.slnx','.props','.ps1','.bat','.sh') -or $_.Name -in @('version.json','update-source.json','global.json','LICENSE','.gitignore','.gitattributes','.editorconfig','NuGet.config') }
+            $files += Get-ChildItem -LiteralPath $projectRoot -File | Where-Object { $_.Extension -in @('.md','.sln','.slnx','.props','.targets','.ps1','.bat','.sh') -or $_.Name -in @('version.json','update-source.json','global.json','LICENSE','.gitignore','.gitattributes','.editorconfig','NuGet.config') }
             foreach ($file in $files) {
                 $relative = $file.FullName.Substring($projectRoot.Length + 1).Replace('\','/')
-                if ($relative -match '(^|/)(bin|obj|\.git|\.vs)/|(^|/)(oauth\.json|\.env[^/]*|credentials\.json|tokens?\.json|client_secret[^/]*\.json|[^/]*\.secrets\.json|local\.settings\.json)$|\.albumproject|\.(pfx|p12|p8|pem|key|jks|keystore|mobileprovision|user|partial)$') { continue }
+                if ($relative -match '(^|/)(bin|obj|\.git|\.vs)/|(^|/)(oauth\.json|drive-public\.json|google-oauth-client\.bin|google-credentials\.bin|\.env[^/]*|credentials\.json|tokens?\.json|client_secret[^/]*\.json|[^/]*\.secrets\.json|local\.settings\.json)$|\.albumproject|\.(pfx|p12|p8|pem|key|jks|keystore|mobileprovision|user|partial)$') { continue }
                 [IO.Compression.ZipFileExtensions]::CreateEntryFromFile($zip,$file.FullName,$relative,[IO.Compression.CompressionLevel]::Optimal) | Out-Null
             }
         } finally { $zip.Dispose() }

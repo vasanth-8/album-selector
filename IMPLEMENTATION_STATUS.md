@@ -1,6 +1,6 @@
 # Current implementation status
 
-For the product walkthrough see [Product guide](docs/PRODUCT_GUIDE.md); for the exact pending release steps see [handoff](docs/CONTINUATION.md) and [release runbook](docs/RELEASE_RUNBOOK.md). Version 1.0.0 is being prepared, not implicitly published.
+For the product walkthrough see [Product guide](docs/PRODUCT_GUIDE.md); for the exact pending release steps see [handoff](docs/CONTINUATION.md) and [release runbook](docs/RELEASE_RUNBOOK.md). Version1.0.0-beta.2/build1004 is being prepared under explicit push/publication authorization after verification.
 
 | Area | Implementation |
 |---|---|
@@ -15,4 +15,4 @@ For the product walkthrough see [Product guide](docs/PRODUCT_GUIDE.md); for the 
 | Updates | Shared GitHub checker/downloader, startup/manual checks, verified bytes, explicit Windows installer launch; mobile saves package, iOS uses store. Remote publication still requires repository/auth/signing setup and successful CI. |
 | Distribution | Authoritative version and tag workflow with manifests/checksums, persistent APK identity checks and ordered maintainer instructions. Public release state must be checked externally. |
 
-Previous 0.4.35: 366 tests and versioned Windows/Android local packages; native checks described in [its report](docs/BEST_CHOICE_UNIFIED_TEST_REPORT.md). 1.0.0 passed 378 tests/format checks, workflow/script/hygiene validation and native Android same-certificate upgrade/state/update-error checks. See [the new verification report](docs/UPDATE_RELEASE_TEST_REPORT.md). Remote repository/auth/signing/publication remain pending. [Platform status](docs/PLATFORM_FIX_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md) distinguish shared code from native evidence.
+Previous 0.4.35: 366 tests and versioned Windows/Android local packages; native checks described in [its report](docs/BEST_CHOICE_UNIFIED_TEST_REPORT.md). 1.0.0 passed 378 tests/format checks, workflow/script/hygiene validation and native Android same-certificate upgrade/state/update-error checks. See [the new verification report](docs/UPDATE_RELEASE_TEST_REPORT.md). Earlier source/repository setup exists, but no public release exists. Publication status is recorded in the current handoff; no push/draft alone establishes a public release. See BETA_TESTING.md for current-build evidence. [Platform status](docs/PLATFORM_FIX_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md) distinguish shared code from native evidence.

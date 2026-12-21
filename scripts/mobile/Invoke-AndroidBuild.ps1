@@ -76,6 +76,8 @@ foreach ($extension in @('.apk','.aab')) {
     if (!$Signed -and $Configuration -eq 'Release' -and $extension -eq '.aab') { $candidates = @($candidates | Where-Object BaseName -NotLike '*-Signed') }
     $channel = if ($Signed) { 'signed' } elseif ($extension -eq '.apk' -or $Configuration -eq 'Debug') { 'debug-signed' } else { 'unsigned' }
     $name = "AlbumSelector-Android-$Architecture-v$version-$channel$extension"
+    & (Join-Path $root 'scripts/release/Test-ReleaseArchive.ps1') -Path $candidates[0].FullName
+    if (!$?) { throw 'Android package privacy validation failed.' }
     Copy-Item -LiteralPath $candidates[0].FullName -Destination (Join-Path $output $name) -Force
     if ($extension -eq '.apk') {
         $signTool = Get-ChildItem (Join-Path $AndroidSdkDirectory 'build-tools') -Recurse -File | Where-Object Name -in @('apksigner','apksigner.bat') | Sort-Object FullName -Descending | Select-Object -First 1

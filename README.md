@@ -4,7 +4,7 @@
 
 Review photographs, keep your album selections, organise categories/tags and export filename lists or copies. Local-first C#/.NET 10/Avalonia application with shared desktop and mobile services. Original photographs are never edited or deleted by review or folder removal.
 
-**1.0.0 release validation.** Source is public at [vasanth-8/album-selector](https://github.com/vasanth-8/album-selector). The initial CI attempt exposed platform packaging issues; corrected build 1002 is being validated before publication. A source push/local build does not mean a release is already published. See [current handoff](docs/CONTINUATION.md) for the actual publication and validation state.
+**1.0.0-beta.2 / build1004 release validation.** The user authorized local builds followed by source push and beta publication after verification. See the [current handoff](docs/CONTINUATION.md) for actual CI/publication status and [release notes](docs/releases/1.0.0-beta.2.md).
 
 ![Desktop gallery using licensed demonstration photographs](docs/images/product-gallery.png)
 
@@ -27,6 +27,8 @@ After publication, use the matching asset on the repository's GitHub Releases pa
 Shared code is not proof of native parity. Windows and Android have local build/test evidence; physical-device, iOS/macOS/Linux, clean-machine installer and broad photographic accuracy limitations are recorded in [platform status](docs/PLATFORM_FIX_STATUS.md) and [known limitations](KNOWN_LIMITATIONS.md). Optional Drive features depend on distributor Google configuration; end users should not need a Google Cloud project.
 
 ## Build and test
+
+Google Drive sign-in currently requires an account added by the developer as a **Google Cloud test user**, plus platform configuration. Packages contain no supplied credential JSON. Windows developer provisioning uses account-bound DPAPI storage; other-device provisioning is pending. See [Google configuration and security](docs/GOOGLE_OAUTH_SETUP.md).
 
 The SDK is pinned in `global.json`; version/build/channel are in `version.json`. Windows uses PowerShell 7 or the supplied wrappers:
 

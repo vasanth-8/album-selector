@@ -1,0 +1,1 @@
+(?i)(?:^|[\\/])(?:oauth[^\\/]*\.(?:json|plist)|drive-public\.json|google-services\.json|GoogleService-Info\.plist|client_[^\\/]*\.(?:json|plist)|google-oauth-client\.bin|google-credentials\.bin|tokens?\.json|credentials\.json)$

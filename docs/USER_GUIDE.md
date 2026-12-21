@@ -1,3 +1,5 @@
+**Current beta:** beta.2/build1004 publication is authorized after verification. Enable Include prereleases in an older beta.1 installation to receive it. Drive sign-in requires a Google Cloud test user added by the developer and the correct device/platform configuration. Supplied credential JSON is not bundled. See [Google setup](GOOGLE_OAUTH_SETUP.md).
+
 # Quick user guide
 
 For the full illustrated manual, use [PRODUCT_GUIDE.md](PRODUCT_GUIDE.md). This page is the short checklist.

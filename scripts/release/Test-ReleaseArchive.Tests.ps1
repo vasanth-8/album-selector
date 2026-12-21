@@ -4,15 +4,24 @@ $scratch = Join-Path ([IO.Path]::GetTempPath()) ('album-archive-tests-' + [Guid]
 New-Item -ItemType Directory -Path $scratch | Out-Null
 try {
     $cases = @(
-        @{Name='oauth.json'; Content='{"installed":{"client_id":"fixture","client_secret":"fixture"}}'; Source=$false; Accept=$true},
+        @{Name='oauth.json'; Content='{"installed":{"client_id":"fixture","client_secret":"fixture"}}'; Source=$false; Accept=$false},
         @{Name='oauth.json'; Content='{"installed":{"client_id":"fixture"}}'; Source=$true; Accept=$false},
         @{Name='oauth.json'; Content='{"installed":{"client_id":"fixture","refresh_token":"fixture"}}'; Source=$false; Accept=$false},
         @{Name='oauth.json'; Content='{"installed":{"client_id":"fixture"},"access_token":"fixture"}'; Source=$false; Accept=$false},
         @{Name='oauth.json'; Content='{"type":"service_account","private_key":"fixture"}'; Source=$false; Accept=$false},
         @{Name='nested/oauth.json'; Content='{"installed":{"client_id":"fixture"}}'; Source=$false; Accept=$false},
-        @{Name='drive-public.json'; Content=('{"ApiKey":"AIza' + ('a' * 35) + '"}'); Source=$false; Accept=$true},
+        @{Name='drive-public.json'; Content=('{"ApiKey":"AIza' + ('a' * 35) + '"}'); Source=$false; Accept=$false},
         @{Name='drive-public.json'; Content=('{"ApiKey":"AIza' + ('a' * 35) + '"}'); Source=$true; Accept=$false},
         @{Name='token.json'; Content='{}'; Source=$false; Accept=$false},
+        @{Name='google-oauth-client.bin'; Content='ciphertext'; Source=$false; Accept=$false},
+        @{Name='google-credentials.bin'; Content='ciphertext'; Source=$true; Accept=$false},
+        @{Name='Payload/App.app/GoogleService-Info.plist'; Content='fixture'; Source=$false; Accept=$false},
+        @{Name='client_fixture.apps.googleusercontent.com.plist'; Content='fixture'; Source=$true; Accept=$false},
+        @{Name='base/assets/google-services.json'; Content='{}'; Source=$false; Accept=$false},
+        @{Name='private/oauth-ios.plist'; Content='fixture'; Source=$false; Accept=$false},
+        @{Name='client_fixture.json'; Content='{}'; Source=$false; Accept=$false},
+        @{Name='Payload/App.app/Info.plist'; Content='fixture app metadata'; Source=$false; Accept=$true},
+        @{Name='packaging/private-configuration-pattern.txt'; Content='fixture pattern'; Source=$true; Accept=$true},
         @{Name='../outside.txt'; Content='fixture'; Source=$false; Accept=$false},
         @{Name='docs/USER_GUIDE.md'; Content='fixture'; Source=$true; Accept=$true}
     )

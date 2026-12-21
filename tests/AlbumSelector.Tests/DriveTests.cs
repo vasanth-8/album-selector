@@ -11,6 +11,23 @@ namespace AlbumSelector.Tests;
 
 public class DriveTests
 {
+    [Fact]
+    public async Task WindowsProtectedDesktopConfigurationReadsWithoutPlaintextJsonAndRejectsCorruption()
+    {
+        if (!OperatingSystem.IsWindows()) return; // DPAPI integration is Windows-specific.
+        using var folder = new TestFolder(); string path = folder.File("google-oauth-client.bin");
+        const string json = """{"installed":{"client_id":"fixture-desktop-client","client_secret":"fixture-secret"}}""";
+        byte[] encrypted = System.Security.Cryptography.ProtectedData.Protect(Encoding.UTF8.GetBytes(json), null,
+            System.Security.Cryptography.DataProtectionScope.CurrentUser);
+        await File.WriteAllBytesAsync(path, encrypted, TestContext.Current.CancellationToken);
+        Assert.DoesNotContain("fixture-secret", Encoding.UTF8.GetString(await File.ReadAllBytesAsync(path, TestContext.Current.CancellationToken)));
+        Assert.Equal(new OAuthConfig("fixture-desktop-client", "fixture-secret"), await GoogleDriveService.ReadConfigurationAsync(path, TestContext.Current.CancellationToken));
+        Assert.Empty(Directory.GetFiles(folder.Path, "*.json"));
+        await File.WriteAllBytesAsync(path, Encoding.UTF8.GetBytes("corrupt fixture-secret"), TestContext.Current.CancellationToken);
+        var failure = await Assert.ThrowsAsync<InvalidOperationException>(() => GoogleDriveService.ReadConfigurationAsync(path, TestContext.Current.CancellationToken));
+        Assert.Contains("not configured", failure.Message); Assert.DoesNotContain("fixture-secret", failure.Message);
+    }
+
     [AvaloniaFact]
     public async Task DriveViewerPreloadsOnlyNeighborsAndNavigationReusesTheirDownload()
     {

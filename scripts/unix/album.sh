@@ -29,6 +29,7 @@ case "$task" in
   build) dotnet publish src/AlbumSelector.App -c "$config" -r "$rid" --self-contained true -p:PublishTrimmed=false -o "$publish" ;;
   package)
     [[ -f "$publish/AlbumSelector" ]] || { echo 'Run build.sh first.' >&2; exit 1; }
+    dotnet msbuild src/AlbumSelector.App/AlbumSelector.App.csproj -t:RejectPackagedGoogleCredentials "-p:TargetDir=$publish/" "-p:PublishDir=$publish/" --nologo
     mkdir -p release
     if [[ "$rid" == osx-* ]]; then
       app="$root/artifacts/Album Selector.app"
@@ -38,6 +39,7 @@ case "$task" in
       /usr/libexec/PlistBuddy -c "Set :CFBundleShortVersionString $numeric_version" "$app/Contents/Info.plist"
       /usr/libexec/PlistBuddy -c "Set :CFBundleVersion $build_number" "$app/Contents/Info.plist"
       cp assets/album-selector.png "$app/Contents/Resources/album-selector.png"
+      dotnet msbuild src/AlbumSelector.App/AlbumSelector.App.csproj -t:RejectPackagedGoogleCredentials "-p:TargetDir=$app/" "-p:PublishDir=$app/" --nologo
       hdiutil create -volname 'Album Selector' -srcfolder "$app" -ov -format UDZO "release/AlbumSelector-macOS-${rid#osx-}-v$version.dmg"
     else
       tar -czf "release/AlbumSelector-Linux-${rid#linux-}-v$version.tar.gz" -C "$publish" .

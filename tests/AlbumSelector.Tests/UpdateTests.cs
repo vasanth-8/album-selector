@@ -93,16 +93,57 @@ public sealed class UpdateTests
     public void UpdateSettingsPersistAndUseTheDistributedRepository()
     {
         using var folder = new TestFolder(); var settings = UpdatePreferences.Load(folder.Path);
-        Assert.Equal("vasanth-8/album-selector", settings.Repository); Assert.True(settings.CheckOnStartup); Assert.False(settings.IncludePrereleases);
+        Assert.Equal("vasanth-8/album-selector", settings.Repository); Assert.True(settings.CheckOnStartup);
+        Assert.Equal(UpdatePreferences.CurrentVersion.Contains('-'), settings.IncludePrereleases);
         settings.CheckOnStartup = false; settings.IncludePrereleases = true; settings.Save(folder.Path);
         var restored = UpdatePreferences.Load(folder.Path); Assert.False(restored.CheckOnStartup); Assert.True(restored.IncludePrereleases);
+        restored.IncludePrereleases = false; restored.Save(folder.Path);
+        Assert.False(UpdatePreferences.Load(folder.Path).IncludePrereleases);
+    }
+
+    [Fact]
+    public async Task InstalledBetaOneFindsBetaTwoOnlyWithPrereleasesEnabled()
+    {
+        using var folder = new TestFolder(); byte[] bytes = [4, 3, 2, 1];
+        using var client = Client(bytes, prerelease: true, channel: "beta", version: "1.0.0-beta.2");
+        var service = new ReleaseUpdateService(client, "owner/repo");
+        Assert.Null(await service.CheckAsync("1.0.0-beta.1", "Windows", "x64", "exe", ct: TestContext.Current.CancellationToken));
+        var update = Assert.IsType<AvailableUpdate>(await service.CheckAsync("1.0.0-beta.1", "Windows", "x64", "exe", true, TestContext.Current.CancellationToken));
+        Assert.Equal("1.0.0-beta.2", update.Version);
+        var downloaded = await service.DownloadFileAsync(update, folder.Path, TestContext.Current.CancellationToken);
+        Assert.Equal(bytes, await File.ReadAllBytesAsync(downloaded, TestContext.Current.CancellationToken));
+        Assert.Null(await service.CheckAsync("1.0.0-beta.2", "Windows", "x64", "exe", true, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task StartupOptOutDoesNotSendRequests()
+    {
+        using var folder = new TestFolder(); new UpdatePreferences { CheckOnStartup = false }.Save(folder.Path);
+        using var client = new HttpClient(new NeverSend());
+        Assert.Null(await UpdatePreferences.CheckAtStartupAsync(client, folder.Path, TestContext.Current.CancellationToken));
+    }
+
+    [Fact]
+    public async Task StartupCheckerUsesSavedChannelAndOffersTheCompatiblePackage()
+    {
+        using var folder = new TestFolder();
+        var preferences = new UpdatePreferences { Repository = "owner/repo", IncludePrereleases = false };
+        preferences.Save(folder.Path); var target = UpdatePreferences.Target();
+        using var client = Client([1, 2], prerelease: true, channel: "beta", version: "99.0.0-beta.3",
+            platform: target.Platform, architecture: target.Architecture, packageType: target.Type);
+        Assert.Null(await UpdatePreferences.CheckAtStartupAsync(client, folder.Path, TestContext.Current.CancellationToken));
+        preferences.IncludePrereleases = true; preferences.Save(folder.Path);
+        var update = Assert.IsType<AvailableUpdate>(await UpdatePreferences.CheckAtStartupAsync(client, folder.Path, TestContext.Current.CancellationToken));
+        Assert.Equal("99.0.0-beta.3", update.Version); Assert.Equal(target.Platform, update.Metadata.Platform);
     }
 
     private static HttpClient Client(byte[] bytes, byte[]? declaredBytes = null, bool draft = false, bool prerelease = false,
-        string channel = "stable", string filename = "AlbumSelector-Windows-x64-v1.0.0-Setup.exe", bool includeOlderFirst = false)
+        string channel = "stable", string? filename = null, bool includeOlderFirst = false, string version = "1.0.0",
+        string platform = "Windows", string architecture = "x64", string packageType = "exe")
     {
         const string root = "https://github.com/owner/repo/releases/";
-        var package = new ReleasePackage("Windows", "x64", "exe", filename, (declaredBytes ?? bytes).Length,
+        filename ??= $"AlbumSelector-{platform}-{architecture}-v{version}-Setup.{packageType}";
+        var package = new ReleasePackage(platform, architecture, packageType, filename, (declaredBytes ?? bytes).Length,
             Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(declaredBytes ?? bytes)), "Windows 10", "unsigned", "built");
         object Release(string version) => new
         {
@@ -116,8 +157,8 @@ public sealed class UpdateTests
         return new HttpClient(new Replies(request =>
         {
             string url = request.RequestUri!.ToString();
-            if (url.Contains("api.github.com")) return System.Net.Http.Json.JsonContent.Create(includeOlderFirst ? new[] { Release("0.5.0"), Release("1.0.0") } : new[] { Release("1.0.0") });
-            if (url.EndsWith("release-manifest.json")) return System.Net.Http.Json.JsonContent.Create(new ReleaseManifest(url.Contains("v0.5.0") ? "0.5.0" : "1.0.0", channel, [package]));
+            if (url.Contains("api.github.com")) return System.Net.Http.Json.JsonContent.Create(includeOlderFirst ? new[] { Release("0.5.0"), Release(version) } : new[] { Release(version) });
+            if (url.EndsWith("release-manifest.json")) return System.Net.Http.Json.JsonContent.Create(new ReleaseManifest(url.Contains("v0.5.0") ? "0.5.0" : version, channel, [package]));
             return new ByteArrayContent(bytes);
         }));
     }

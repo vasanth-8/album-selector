@@ -33,7 +33,7 @@ The smoke step launches the generated GUI executable in a hidden startup window,
 ## macOS and Linux
 Use bash setup.sh, bash test.sh, bash build.sh and bash package.sh. Shell wrappers call scripts/unix/album.sh. Native hosts select osx-arm64/osx-x64/linux-x64/linux-arm64. macOS packaging uses hdiutil; Linux builds a tar archive and DEB if dpkg-deb is available. These paths are prepared but have not been run on this Windows development host. AppImage/RPM, macOS ICNS, signing/notarisation, and ARM64 native compatibility validation remain pending. Unsigned macOS apps may be restricted by Gatekeeper; release distributors must sign/notarise instead of instructing users to disable platform security.
 
-Linux needs fontconfig, freetype, X11/ICE/SM and supported graphics libraries. Wayland and X11 runtime compatibility has not been validated. The provisional DEB targets Ubuntu 24.04-like amd64 hosts. Cross-platform CI files are local only; no source or release has been uploaded.
+Linux needs fontconfig, freetype, X11/ICE/SM and supported graphics libraries. Wayland and X11 runtime compatibility has not been validated. The provisional DEB targets Ubuntu 24.04-like amd64 hosts. Earlier source is public and the recorded build1002 non-publishing cross-platform preflight passed. Current beta changes remain local pending manual approval; no public release has been published. See CONTINUATION.md for build-specific evidence.
 
 ## Architecture
 Core: observable photo review domain, source/store contracts, category mapping and natural sorting. Services: SQLite persistence, local source scanning, bounded image decoding/cache, export writers, duplicate hashing, OAuth/Drive and CPU inference. App: Avalonia compiled XAML, MVVM state, virtualised rows, recycled thumbnail controls, review/preview/export dialogs. Tools: asset/model preparation and reproducible synthetic database benchmarks. Tests: xUnit v3 and Avalonia headless tests.
@@ -43,3 +43,9 @@ Project schema version 3 has sources, photos and excluded_folders tables. Versio
 Cancelled operations do not modify original photographs. Directory enumeration skips reparse points and inaccessible/system entries. Cache keys include source/photo identity, size, modified time and thumbnail size. There is a fixed 1 GiB disk-cache budget and limited decoder workers. Full project records are currently held in memory; SQL paging, indexed interactive search and broader performance tuning remain future work.
 
 Tests generate their own temporary images. artifacts/sample-photos contains synthetic geometry for development only and is excluded from release archives. Do not add private photos or real OAuth credentials to this repository.
+
+## Disposable verification data
+
+`Verify-SourceArchive.ps1` restores/builds a source ZIP in a fresh `artifacts/source-verification-*` directory and removes that workspace on success or failure. Use `-KeepWorkspace` only for an intentional diagnostic investigation. `-Archive` accepts a specific ZIP; otherwise the current versioned source ZIP is preferred. Its report records the archive checksum and whether the workspace was retained.
+
+The engineering benchmark deletes only the randomly named synthetic database/WAL/SHM files it creates, after closing the store. Measured reports remain available. These cleanups do not touch photographs, current projects, credentials, SDKs or signing keys.

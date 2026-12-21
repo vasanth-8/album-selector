@@ -13,4 +13,4 @@
 - [ ] Repository visibility and publication authorized; exact assets/manifest verified before the workflow publishes its staged draft.
 
 
-Follow [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md) in order. Stable channel is the requested distribution channel, not a claim that unfinished iOS/native/provider work is complete. Live publication and old-app upgrades must be verified separately.
+Follow [RELEASE_RUNBOOK.md](RELEASE_RUNBOOK.md) in order. Beta is the currently authorized distribution channel, not a claim that unfinished iOS/native/provider work is complete. Live publication and old-app upgrades must be verified separately.

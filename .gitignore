@@ -9,6 +9,8 @@
 TestResults/
 *.albumproject*
 oauth.json
+google-oauth-client.bin
+google-credentials.bin
 drive-public.json
 *.user
 models/*.onnx
@@ -28,4 +30,9 @@ credentials.json
 tokens.json
 token.json
 client_secret*.json
+client_*.json
+client_*.plist
+GoogleService-Info.plist
+google-services.json
+oauth*.plist
 *.pem

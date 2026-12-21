@@ -1,3 +1,7 @@
+**Current release task:** beta.2/build1004 push/publication is authorized after local build and update verification. Earlier beta.1 holds below describe the recorded preparation period; see [current handoff](CONTINUATION.md) and [beta.2 notes](releases/1.0.0-beta.2.md).
+
+**Current local beta:** [manual checks and verification](BETA_TESTING.md). No push or publication until the user approves.
+
 # Documentation map
 
 ## End users

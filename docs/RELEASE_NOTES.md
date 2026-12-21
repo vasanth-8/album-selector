@@ -1,3 +1,18 @@
+# Album Selector 1.0.0-beta.2 — GitHub update release
+
+See the [version-specific release notes](releases/1.0.0-beta.2.md) for installation, update-channel behavior, privacy, features and limits. Build1004; beta prerelease. Current authorization includes local builds, source push and publication after verification.
+
+## Earlier recorded releases
+
+# Album Selector 1.0.0-beta.1 — Local manual-test beta
+
+- Prepare build1003 locally; no push, tag or publication until manual testing and explicit approval.
+- Exclude supplied Google client plist/JSON and account credentials from all native host resource inputs and package outputs; privately provision Windows client configuration with current-user DPAPI and retain legacy read compatibility.
+- Document Google Cloud Testing/test-user restriction, seven-day consent expiry, pending other-device configuration and native-client confidentiality limits.
+- Preserve existing review, Drive, preview, safe export and project features. See [beta verification and checklist](BETA_TESTING.md).
+
+## Previous recorded preparation
+
 # Album Selector 1.0.0 — Release candidate preparation
 
 - Consolidate accumulated desktop/mobile review, source/relink, preview, label, safe-export, Best choice, autosave/Recent and window/cache fixes into the first planned public release.

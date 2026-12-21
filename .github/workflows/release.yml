@@ -59,6 +59,9 @@ jobs:
       - name: Check release archive safety
         shell: pwsh
         run: ./scripts/release/Test-ReleaseArchive.Tests.ps1
+      - name: Check shared host configuration privacy guards
+        shell: pwsh
+        run: ./scripts/release/Test-PackagePrivacy.Tests.ps1
       - uses: actions/cache@v4
         with:
           path: models/*.onnx
@@ -103,14 +106,6 @@ jobs:
       - run: dotnet run --project tools/AlbumSelector.Tools -c Release -- assets .
       - if: runner.os == 'Windows'
         run: choco install innosetup --yes --no-progress
-      - name: Optional distributor Drive configuration (never part of source archives)
-        shell: pwsh
-        env:
-          DESKTOP_OAUTH_JSON: ${{ secrets.GOOGLE_DESKTOP_OAUTH_JSON }}
-          DRIVE_PUBLIC_JSON: ${{ secrets.GOOGLE_DRIVE_PUBLIC_JSON }}
-        run: |
-          if ($env:DESKTOP_OAUTH_JSON) { [IO.File]::WriteAllText((Join-Path $PWD 'oauth.json'), $env:DESKTOP_OAUTH_JSON) }
-          if ($env:DRIVE_PUBLIC_JSON) { [IO.File]::WriteAllText((Join-Path $PWD 'drive-public.json'), $env:DRIVE_PUBLIC_JSON) }
       - if: runner.os == 'Windows'
         shell: pwsh
         run: ./release_all.ps1 -SkipAndroid

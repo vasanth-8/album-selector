@@ -11,18 +11,18 @@ $repository = $Matches[1] + '/' + $Matches[2]
 $dirty = & git status --porcelain; if ($dirty) { throw 'Review and commit local changes before pushing.' }
 $repo = & gh repo view $repository --json nameWithOwner,visibility,url | ConvertFrom-Json
 if ($LASTEXITCODE -ne 0) { throw 'Cannot read repository destination.' }
-Write-Host "Destination: $($repo.url) | Visibility: $($repo.visibility) | Proposed tag: v$version | Release: DRAFT"
+Write-Host "Destination: $($repo.url) | Visibility: $($repo.visibility) | Proposed tag: v$version | Publication: gated workflow"
 $existing = & gh release view "v$version" --repo $repository --json url 2>$null
 if ($LASTEXITCODE -eq 0) { Write-Host $existing; throw 'A release already exists. No release or tag will be overwritten.' }
 $tag = & git tag --list "v$version"
 if ($tag) { $tagCommit = & git rev-list -n 1 "v$version"; $head = & git rev-parse HEAD; if ($tagCommit -ne $head) { throw 'Existing tag points at another commit.' } }
 if ($DryRun) { Write-Host 'Dry run: no tag, push or release action performed.'; return }
 if (!$AuthorizePush) {
-    $answer = Read-Host "Push this committed source and tag to $($repo.nameWithOwner) ($($repo.visibility)), then request a DRAFT release? Type PUSH"
+    $answer = Read-Host "Push this committed source and tag to $($repo.nameWithOwner) ($($repo.visibility)), then publish through the mandatory workflow? Type PUSH"
     if ($answer -cne 'PUSH') { throw 'Cancelled before any remote mutation.' }
 }
 if (!$tag) { & git tag -a "v$version" -m "Album Selector $version"; if ($LASTEXITCODE -ne 0) { throw 'Tag creation failed.' } }
 & git push origin HEAD; if ($LASTEXITCODE -ne 0) { throw 'Source push failed.' }
 & git push origin "v$version"; if ($LASTEXITCODE -ne 0) { throw 'Tag push failed.' }
 & gh run list --repo $repository --workflow release.yml --limit 3
-Write-Host "Review workflow results and the draft release at $($repo.url)/releases. Publication requires separate review."
+Write-Host "Watch the mandatory workflow and verify actual publication at $($repo.url)/releases. The workflow publishes only after required checks and asset verification; a queued run is not a published update."
