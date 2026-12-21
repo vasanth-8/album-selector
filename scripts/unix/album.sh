@@ -8,7 +8,8 @@ config="${CONFIGURATION:-Release}"
 version="$(sed -n 's/.*"version": *"\([^"]*\)".*/\1/p' version.json)"
 build_number="$(sed -n 's/.*"buildNumber": *\([0-9]*\).*/\1/p' version.json)"
 numeric_version="${version%%-*}"
-deb_version="${version/-/~}"
+# Escape the replacement tilde: Bash otherwise expands it to the user's home.
+deb_version="${version/-/\~}"
 case "$(uname -s)-$(uname -m)" in
   Darwin-arm64) rid=osx-arm64 ;; Darwin-x86_64) rid=osx-x64 ;;
   Linux-x86_64) rid=linux-x64 ;; Linux-aarch64) rid=linux-arm64 ;;
